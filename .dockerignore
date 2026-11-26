@@ -1,0 +1,12 @@
+.venv/
+**/__pycache__/
+*.pyc
+.git/
+.claude/
+.env
+dist/
+build/
+staticfiles/
+docs/design/
+*.sqlite3
+vault/

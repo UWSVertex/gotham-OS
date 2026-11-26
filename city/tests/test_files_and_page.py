@@ -1,0 +1,82 @@
+import json
+import tempfile
+from pathlib import Path
+
+from django.test import TestCase, override_settings
+
+from city.models import MemoryNode
+from city.sync import WorkspaceSync
+
+
+class FileApiTests(TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name).resolve()
+        self.override = override_settings(WORKSPACE_ROOT=self.root)
+        self.override.enable()
+        (self.root / "system").mkdir()
+        (self.root / "system" / "alfred.md").write_text("---\ntitle: Alfred\n---\nSee [[notes/plan]] #core")
+        (self.root / "notes").mkdir()
+        (self.root / "notes" / "plan.md").write_text("Plan [[alfred]] and [[ghost]]")
+        WorkspaceSync(self.root).full_scan()
+
+    def tearDown(self):
+        self.override.disable()
+        self._tmp.cleanup()
+
+    def test_get_returns_content_metadata_and_links(self):
+        r = self.client.get("/api/files/", {"path": "system/alfred.md"})
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["title"], "Alfred")
+        self.assertIn("[[notes/plan]]", data["content"])
+        self.assertEqual(data["links_out"][0]["target"], "notes/plan.md")
+        self.assertEqual(data["links_in"][0]["source"], "notes/plan.md")
+        self.assertIn("core", data["tags"])
+        self.assertFalse(data["truncated"])
+
+    def test_unresolved_link_is_reported_with_its_ref(self):
+        data = self.client.get("/api/files/", {"path": "notes/plan.md"}).json()
+        ghost = [l for l in data["links_out"] if l["target_ref"] == "ghost"][0]
+        self.assertIsNone(ghost["target"])
+
+    def test_missing_or_untracked_path_is_404(self):
+        self.assertEqual(self.client.get("/api/files/", {"path": "nope.md"}).status_code, 404)
+        self.assertEqual(self.client.get("/api/files/").status_code, 400)
+
+    def test_path_escape_is_refused_even_if_a_node_row_exists(self):
+        outside = self.root.parent / "secret.md"
+        outside.write_text("do not read")
+        MemoryNode.objects.create(path="../secret.md", title="evil")
+        self.assertEqual(self.client.get("/api/files/", {"path": "../secret.md"}).status_code, 404)
+        outside.unlink()
+
+    def test_save_writes_file_and_updates_graph(self):
+        body = json.dumps({"content": "Rewritten [[notes/plan]] #fresh"})
+        r = self.client.post("/api/files/?path=system/alfred.md", data=body, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((self.root / "system" / "alfred.md").read_text(), "Rewritten [[notes/plan]] #fresh")
+        node = MemoryNode.objects.get(path="system/alfred.md")
+        self.assertIn("fresh", node.tags)
+        self.assertFalse((self.root / "system" / ".alfred.md.agentos-tmp").exists())
+
+    def test_save_rejects_bad_bodies(self):
+        url = "/api/files/?path=system/alfred.md"
+        self.assertEqual(self.client.post(url, data="{", content_type="application/json").status_code, 400)
+        self.assertEqual(self.client.post(url, data=json.dumps({"content": 5}), content_type="application/json").status_code, 400)
+
+    @override_settings(AGENTOS_API_TOKEN="tok")
+    def test_token_protects_file_api(self):
+        self.assertEqual(self.client.get("/api/files/", {"path": "system/alfred.md"}).status_code, 401)
+
+
+class PageTests(TestCase):
+    def test_home_page_loads_module_and_importmap(self):
+        r = self.client.get("/")
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn("<title>Gotham Agent OS</title>", html)
+        self.assertIn('type="importmap"', html)
+        self.assertIn("city/app.js", html)
+        self.assertIn("city/vendor/three.module.js", html)
+        self.assertIn('id="city-ws-path"', html)

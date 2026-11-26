@@ -1,0 +1,215 @@
+// Comms: pick a local model (Ollama) and chat with it as Alfred. Replies stream in.
+// Also shows whether VoiceStudio is reachable (speaking comes in a later step).
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function storageGet(key, fallback) {
+  try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch (_) { return fallback; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch (_) { /* storage blocked */ }
+}
+
+function formatSize(bytes) {
+  if (!bytes) return "";
+  return `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+/**
+ * @param {object} opts
+ * @param {string} opts.token     API token (empty when none is configured)
+ * @param {Function} opts.onLog   write a line to the HUD terminal (html)
+ * @param {Function} opts.onSignal  tick the HUD signal waveform
+ */
+export function initComms({ token, onLog, onSignal }) {
+  const select = $("model-select");
+  const log = $("comms-log");
+  const input = $("comms-input");
+  const sendBtn = $("comms-send");
+  const stopBtn = $("comms-stop");
+  const meta = $("comms-meta");
+  const persona = $("persona");
+  const conversation = []; // [{role, content}]
+  let controller = null;
+
+  const headers = (extra = {}) => ({ ...(token ? { Authorization: `Bearer ${token}` } : {}), ...extra });
+
+  function setSvc(id, level, text) {
+    const el = $(id);
+    if (!el) return;
+    el.classList.remove("ok", "warn", "bad");
+    if (level) el.classList.add(level);
+    el.querySelector("span").textContent = text;
+  }
+
+  // ---------- models ----------
+  async function loadModels() {
+    select.innerHTML = '<option value="">Loading models…</option>';
+    try {
+      const res = await fetch("/api/llm/models/", { headers: headers() });
+      const data = await res.json();
+      if (!data.available) throw new Error(data.error || "Ollama is not available");
+      if (!data.models.length) {
+        select.innerHTML = '<option value="">No models installed (ollama pull …)</option>';
+        setSvc("svc-brain", "warn", "no models");
+        return;
+      }
+      const saved = storageGet("gotham-model", "");
+      select.innerHTML = data.models.map((m) => {
+        const bits = [m.parameters, m.quantization, formatSize(m.size)].filter(Boolean).join(" · ");
+        return `<option value="${esc(m.name)}">${esc(m.name)}${bits ? ` — ${esc(bits)}` : ""}</option>`;
+      }).join("");
+      if (data.models.some((m) => m.name === saved)) select.value = saved;
+      setSvc("svc-brain", "ok", select.value);
+    } catch (err) {
+      select.innerHTML = '<option value="">Ollama offline</option>';
+      setSvc("svc-brain", "bad", "offline");
+      addMessage("error", `Could not load models: ${err.message}. Is Ollama running?`);
+    }
+  }
+  select.addEventListener("change", () => {
+    storageSet("gotham-model", select.value);
+    setSvc("svc-brain", select.value ? "ok" : "warn", select.value || "none");
+  });
+  $("comms-refresh").addEventListener("click", () => { loadModels(); loadVoice(); });
+
+  async function loadVoice() {
+    try {
+      const res = await fetch("/api/voice/status/", { headers: headers() });
+      const data = await res.json();
+      if (data.available) setSvc("svc-voice", "ok", `${data.voices.length} voice${data.voices.length === 1 ? "" : "s"}`);
+      else setSvc("svc-voice", "bad", "VoiceStudio off");
+    } catch (_) {
+      setSvc("svc-voice", "bad", "VoiceStudio off");
+    }
+  }
+
+  persona.checked = storageGet("gotham-persona", "1") === "1";
+  persona.addEventListener("change", () => storageSet("gotham-persona", persona.checked ? "1" : "0"));
+
+  // ---------- messages ----------
+  function addMessage(kind, text) {
+    log.querySelector(".comms-empty")?.remove();
+    const div = document.createElement("div");
+    div.className = `msg ${kind}`;
+    const who = kind === "user" ? "You" : kind === "alfred" ? "Alfred" : "System";
+    div.innerHTML = `<span class="who">${who}</span><span class="text"></span>`;
+    div.querySelector(".text").textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  function setBusy(busy) {
+    sendBtn.disabled = busy;
+    stopBtn.hidden = !busy;
+    select.disabled = busy;
+  }
+
+  async function send(text) {
+    const model = select.value;
+    if (!model) { addMessage("error", "Choose a model first."); return; }
+    conversation.push({ role: "user", content: text });
+    addMessage("user", text);
+    const bubble = addMessage("alfred", "");
+    bubble.classList.add("streaming");
+    const textEl = bubble.querySelector(".text");
+    let reply = "";
+    const started = performance.now();
+    let firstTokenAt = null;
+    controller = new AbortController();
+    setBusy(true);
+    meta.textContent = "thinking…";
+    onSignal?.();
+    try {
+      const res = await fetch("/api/llm/chat/", {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ model, messages: conversation, persona: persona.checked }),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { msg = (await res.json()).error || msg; } catch (_) { /* not JSON */ }
+        throw new Error(msg);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let done = null;
+      while (true) {
+        const { value, done: finished } = await reader.read();
+        if (finished) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const msg = JSON.parse(line);
+          if (msg.error) throw new Error(msg.error);
+          if (msg.delta) {
+            if (firstTokenAt === null) { firstTokenAt = performance.now(); meta.textContent = "replying…"; }
+            reply += msg.delta;
+            textEl.textContent = reply;
+            log.scrollTop = log.scrollHeight;
+          }
+          if (msg.done) done = msg;
+        }
+      }
+      conversation.push({ role: "assistant", content: reply });
+      const secs = ((performance.now() - started) / 1000).toFixed(1);
+      const tps = done?.eval_count && done?.eval_duration ? (done.eval_count / (done.eval_duration / 1e9)).toFixed(0) : null;
+      const stats = `${done?.model || model} · ${secs}s${tps ? ` · ${tps} tok/s` : ""}${firstTokenAt ? ` · first word ${((firstTokenAt - started) / 1000).toFixed(1)}s` : ""}`;
+      bubble.insertAdjacentHTML("beforeend", `<span class="stats">${esc(stats)}</span>`);
+      meta.textContent = "";
+      onLog?.(`<b>Alfred</b> replied via <span class="p">${esc(model)}</span> (${esc(secs)}s)`);
+      onSignal?.();
+    } catch (err) {
+      if (err.name === "AbortError") {
+        if (reply) conversation.push({ role: "assistant", content: reply });
+        else conversation.pop(); // nothing came back: drop the unanswered question
+        bubble.insertAdjacentHTML("beforeend", '<span class="stats">stopped</span>');
+      } else {
+        conversation.pop();
+        bubble.remove();
+        addMessage("error", err.message);
+      }
+      meta.textContent = "";
+    } finally {
+      bubble.classList.remove("streaming");
+      controller = null;
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  $("comms-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || controller) return;
+    input.value = "";
+    send(text);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      $("comms-form").requestSubmit();
+    }
+  });
+  stopBtn.addEventListener("click", () => controller?.abort());
+  $("comms-clear").addEventListener("click", () => {
+    controller?.abort();
+    conversation.length = 0;
+    log.innerHTML = '<div class="comms-empty">Conversation cleared.</div>';
+  });
+
+  loadModels();
+  loadVoice();
+  setInterval(loadVoice, 30000);
+
+  return {
+    focus() { setTimeout(() => input.focus(), 50); },
+  };
+}

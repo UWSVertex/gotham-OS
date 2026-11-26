@@ -1,0 +1,75 @@
+# Gotham OS with Docker Compose.
+#
+#   docker compose up -d                      Gotham only (uses Ollama and VoiceStudio on the host)
+#   docker compose --profile voice up -d      + VoiceStudio in a container (NVIDIA GPU)
+#   docker compose --profile ollama up -d     + Ollama in a container (NVIDIA GPU)
+#
+# Settings come from a .env file next to this one (see .env.example). Full guide: docs/docker.md
+name: gotham
+
+services:
+  gotham:
+    build: .
+    image: gotham-os:latest
+    ports:
+      # Only this computer can open it. To reach it from your network, change to "8000:8000",
+      # set GOTHAM_TOKEN and GOTHAM_ALLOWED_HOSTS, and use Tailscale or a VPN from outside.
+      - "127.0.0.1:${GOTHAM_PORT:-8000}:8000"
+    environment:
+      AGENTOS_API_TOKEN: ${GOTHAM_TOKEN:-}
+      AGENTOS_SECRET_KEY: ${GOTHAM_SECRET_KEY:-change-me-in-dot-env}
+      AGENTOS_ALLOWED_HOSTS: ${GOTHAM_ALLOWED_HOSTS:-}
+      # Ollama: on the host by default; with --profile ollama set OLLAMA_URL=http://ollama:11434 in .env
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      # VoiceStudio: the container below by default; for the desktop app on the host use
+      # VOICESTUDIO_URL=http://host.docker.internal:3900 in .env
+      VOICESTUDIO_URL: ${VOICESTUDIO_URL:-http://voicestudio:3900}
+      VOICESTUDIO_API_KEY: ${VOICESTUDIO_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets the container reach services on the host (Linux)
+    volumes:
+      - ${GOTHAM_VAULT:-./vault}:/vault       # your Obsidian vault (the folder Obsidian Sync keeps up to date)
+      - gotham-data:/data                     # Gotham's database and logs: never sync this folder
+    restart: unless-stopped
+
+  voicestudio:
+    image: ghcr.io/debpalash/voicestudio:${VOICESTUDIO_TAG:-stable}
+    profiles: ["voice"]
+    ports:
+      - "127.0.0.1:3900:3900"                 # open http://localhost:3900 to manage voices
+    environment:
+      OMNIVOICE_API_KEY: ${VOICESTUDIO_API_KEY:-}      # required: set it in .env
+      OMNIVOICE_DATA_DIR: /app/omnivoice_data
+      OMNIVOICE_ALLOWED_HOSTS: voicestudio    # Gotham calls it by this name inside the network
+      OMNIVOICE_ANALYTICS_DISABLED: "1"
+    volumes:
+      - voicestudio-data:/app/omnivoice_data  # voices, models (~2.4 GB on first run) and settings
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:${OLLAMA_TAG:-latest}
+    profiles: ["ollama"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  gotham-data:
+  voicestudio-data:
+  ollama-models:

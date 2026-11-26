@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+*.sqlite3
+db.sqlite3
+.env
+dist/
+build/
+vault/
+
+# Local Claude preview config (points at a temporary folder)
+.claude/
+
+# Third-party reference images: kept locally, not published
+docs/design/*.png
+docs/design/*.jpg
+docs/design/*.webp

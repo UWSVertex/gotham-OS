@@ -1,0 +1,117 @@
+"""Django settings for Gotham Agent OS.
+
+Storage lives in the OS user-data directory so the app packages cleanly for
+macOS and Windows later. Override with the AGENTOS_DATA_DIR environment variable.
+"""
+import os
+from pathlib import Path
+
+from platformdirs import user_data_dir
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+DATA_DIR = Path(
+    os.environ.get("AGENTOS_DATA_DIR")
+    or user_data_dir("GothamAgentOS", appauthor=False)
+)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# Local-only development defaults. Set these via environment in any shared setup.
+SECRET_KEY = os.environ.get(
+    "AGENTOS_SECRET_KEY", "dev-only-insecure-key-change-me"
+)
+DEBUG = os.environ.get("AGENTOS_DEBUG", "1") == "1"
+# Add LAN or Tailscale names with AGENTOS_ALLOWED_HOSTS="gotham.local,100.64.0.5" (comma separated).
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + [
+    h.strip() for h in os.environ.get("AGENTOS_ALLOWED_HOSTS", "").split(",") if h.strip()
+]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "channels",
+    "city",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "agentos.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+# Uvicorn has no Django autoreloader, so Django's default cached template loader
+# would keep serving stale templates after an edit. In development, read them fresh.
+if DEBUG:
+    TEMPLATES[0]["APP_DIRS"] = False
+    TEMPLATES[0]["OPTIONS"]["loaders"] = [
+        "django.template.loaders.filesystem.Loader",
+        "django.template.loaders.app_directories.Loader",
+    ]
+
+ASGI_APPLICATION = "agentos.asgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": DATA_DIR / "gotham.sqlite3",
+        # Wait for a busy writer instead of failing immediately.
+        "OPTIONS": {"timeout": 20},
+    }
+}
+
+AUTH_PASSWORD_VALIDATORS = []
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+# Vendored Three.js and the city app live under city/static/city/.
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# The local folder the watcher mirrors into the city. Override with AGENTOS_WORKSPACE.
+WORKSPACE_ROOT = Path(
+    os.environ.get("AGENTOS_WORKSPACE") or DATA_DIR / "workspace"
+)
+WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
+
+# Optional bearer token for the /api/ endpoints. Leave empty for local-only use.
+AGENTOS_API_TOKEN = os.environ.get("AGENTOS_API_TOKEN", "")
+
+# Local model server (Ollama) and speech service (VoiceStudio).
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+VOICESTUDIO_URL = os.environ.get("VOICESTUDIO_URL", "http://127.0.0.1:3900")
+VOICESTUDIO_API_KEY = os.environ.get("VOICESTUDIO_API_KEY", "")
+
+# In-process channel layer for development. Multi-process setups need Redis.
+CHANNEL_LAYERS = {
+    "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+}

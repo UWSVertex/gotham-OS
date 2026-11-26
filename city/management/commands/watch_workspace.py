@@ -1,0 +1,36 @@
+import time
+from pathlib import Path
+
+from django.conf import settings
+from django.core.management.base import BaseCommand
+
+from city.districts import ensure_districts
+from city.sync import WorkspaceSync
+from city.watcher import WorkspaceWatcher
+
+
+class Command(BaseCommand):
+    help = "Full sync, then keep the city graph updated as the workspace folder changes."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--root", type=Path, default=settings.WORKSPACE_ROOT)
+
+    def handle(self, *args, **options):
+        root: Path = options["root"]
+        if not root.is_dir():
+            self.stderr.write(f"Workspace folder does not exist: {root}")
+            return
+        ensure_districts()
+        counts = WorkspaceSync(root).full_scan()
+        self.stdout.write(f"Initial sync: {counts['synced']} file(s). Watching {root} (Ctrl+C to stop).")
+
+        watcher = WorkspaceWatcher(root)
+        watcher.start()
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            watcher.stop()
+            self.stdout.write("Watcher stopped.")

@@ -1,0 +1,14 @@
+# Linux only. Gotham shares the host's network, so it reaches Ollama and VoiceStudio on
+# 127.0.0.1 without changing Ollama's settings. Gotham still listens only on 127.0.0.1.
+#
+#   docker compose -f compose.yaml -f compose.hostnet.yaml up -d --build
+services:
+  gotham:
+    network_mode: host
+    ports: !reset []
+    extra_hosts: !reset []
+    environment:
+      OLLAMA_URL: http://127.0.0.1:11434
+      VOICESTUDIO_URL: http://127.0.0.1:3900
+      GOTHAM_PORT: ${GOTHAM_PORT:-8000}
+    command: ["python", "desktop_app.py", "--headless", "--host", "127.0.0.1", "--port", "${GOTHAM_PORT:-8000}", "--keep-env-token"]
