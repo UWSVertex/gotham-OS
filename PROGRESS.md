@@ -477,6 +477,7 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
+- 2026-11-26 — Project committed and pushed to GitHub (`UWSVertex/gotham-OS`, branch `main`). Fixed the push error (local branch was `master`). `.claude/` and the third-party reference images in `docs/design/` are kept out of git.
 - 2026-11-26 — Agent hooks and the Gotham crew put on hold at the user's request; added to the roadmap (item 2).
 - 2026-11-26 — Plan B: researched Copilot CLI (hooks, custom agents, subagents, MCP) and planned one hook script for Claude Code and Copilot CLI plus a Gotham crew of custom agents. Not started.
 - 2026-11-26 — Docker Gotham switched to the real vault on port 8100 (fresh database, demo data removed). Empty-dossier text layout fixed.
