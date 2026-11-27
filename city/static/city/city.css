@@ -523,3 +523,10 @@ input::placeholder { color: var(--faint); }
 .mission .report { border-top: 1px dashed var(--line-2); padding-top: 8px; font: 13px/1.5 var(--mono); white-space: pre-wrap; color: #f3e9cf; }
 .mission .report .who { display: block; margin-bottom: 4px; font: 700 10.5px/1 var(--hud); letter-spacing: 0.2em; text-transform: uppercase; color: var(--amber); }
 .mission .err { color: #ffc2cb; font: 12px/1.4 var(--mono); }
+
+/* Comms: talking to a crew agent */
+.to-pick select { color: var(--amber); }
+.msg.agent { align-self: flex-start; background: rgba(3, 10, 16, 0.85); border-left: 3px solid var(--agent-color, var(--cyan)); color: #e6f4fa; }
+.msg.agent .who { color: var(--agent-color, var(--cyan)); }
+.msg.agent.streaming::after { content: "▍"; color: var(--agent-color, var(--cyan)); animation: blink 1s steps(2) infinite; }
+.msg .wait { display: block; margin-top: 6px; font: 11px/1.4 var(--mono); color: var(--faint); }

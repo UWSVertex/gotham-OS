@@ -35,3 +35,10 @@ class RunnerTests(SimpleTestCase):
             ok, _, err = runner.run_step(STEP, "/vault", {})
         self.assertFalse(ok)
         self.assertIn("auth required", err)
+
+
+class DirectPromptTests(SimpleTestCase):
+    def test_direct_messages_use_the_conversational_prompt(self):
+        cmd = runner.build_command({**STEP, "mode": "direct", "instruction": "Hello there"})
+        self.assertIn("Message from the user", cmd[4])
+        self.assertNotIn("Mission step from Alfred", cmd[4])

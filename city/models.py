@@ -213,7 +213,12 @@ class Mission(models.Model):
         FAILED = "failed", "Failed"
         CANCELLED = "cancelled", "Cancelled"
 
+    class Kind(models.TextChoices):
+        MISSION = "mission", "Mission planned by Alfred"
+        DIRECT = "direct", "Direct message to one agent"
+
     request = models.TextField()
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.MISSION)
     model = models.CharField(max_length=120, blank=True)
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.PLANNING)
     reply = models.TextField(blank=True, help_text="Alfred's message when he presents the plan")

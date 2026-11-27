@@ -136,3 +136,45 @@ class MissionApiTests(TestCase):
         self.assertEqual(self.post("/api/missions/", {"request": "x"}).status_code, 400)
         self.assertEqual(self.post("/api/missions/steps/claim/", {}).status_code, 400)
         self.assertEqual(self.post("/api/missions/steps/999/result/", {"ok": True}).status_code, 404)
+
+
+class DirectMessageTests(TestCase):
+    def setUp(self):
+        self._orig = events.broadcast
+        events.broadcast = lambda *a, **k: None
+        node = MemoryNode.objects.create(path="Gotham/Agents/Copilot/nightwing/nightwing.agent.md", title="nightwing")
+        self.agent = Agent.objects.create(name="Nightwing · Copilot", slug="copilot-nightwing", provider="Copilot", config_path=node.path)
+
+    def tearDown(self):
+        events.broadcast = self._orig
+
+    def test_direct_message_is_queued_and_the_answer_comes_back(self):
+        r = self.client.post("/api/missions/", data=json.dumps({
+            "agent": "copilot-nightwing", "request": "What is in 05 Business?",
+            "history": [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hey there!"}],
+        }), content_type="application/json")
+        self.assertEqual(r.status_code, 201)
+        m = r.json()["mission"]
+        self.assertEqual((m["kind"], m["status"], m["steps"][0]["status"]), ("direct", "running", "queued"))
+        step = missions.claim_step(["Copilot"], "desktop")
+        self.assertEqual(missions.step_payload(step)["mode"], "direct")
+        self.assertIn("Nightwing: Hey there!", step.instruction)   # the conversation so far is included
+        self.assertIn("What is in 05 Business?", step.instruction)
+        missions.record_result(step, ok=True, output="Two notes, both near-empty.")
+        mission = Mission.objects.get(pk=m["id"])
+        self.assertEqual((mission.status, mission.summary), ("done", "Two notes, both near-empty."))
+
+    def test_failed_direct_message(self):
+        mission = missions.direct_message(self.agent, "Hello")
+        step = missions.claim_step(["Copilot"], "desktop")
+        missions.record_result(step, ok=False, output="", error="auth required")
+        mission.refresh_from_db()
+        self.assertEqual(mission.status, "failed")
+        self.assertIn("auth required", mission.error)
+
+    def test_only_crew_agents_can_be_messaged(self):
+        other = Agent.objects.create(name="Script", slug="script")
+        with self.assertRaises(ValueError):
+            missions.direct_message(other, "Hello")
+        r = self.client.post("/api/missions/", data=json.dumps({"agent": "nobody", "request": "Hi"}), content_type="application/json")
+        self.assertEqual(r.status_code, 404)

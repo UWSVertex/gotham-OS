@@ -193,6 +193,23 @@ How it runs:
 - [x] Fixed: browsers kept old JavaScript after updates. Static files now send `Cache-Control: no-cache`, and the page loads the app's JS/CSS with a version fingerprint
 - [ ] Next: run `gotham-runner` permanently (a user service); more crew agents; Claude Code as a provider; let later steps see earlier steps' reports
 
+## Step 14 — Project documentation in the vault
+Full documentation of Gotham Agent OS written as linked notes in the vault, so it is readable in Obsidian and appears on the map (Wayne Tower).
+Location: `03 Projects/Gotham Agent OS/Documentation/` (hub: `Gotham Docs — Index`).
+- [x] Notes: index, overview and concepts, architecture, data model, vault and districts, API reference, live events, Batcomputer HUD, agents and integrations, missions, running Gotham, configuration, development and testing, security, troubleshooting, roadmap
+- [x] Built from the current code (endpoints, settings, events, files), with diagrams Obsidian can render (Mermaid)
+- [x] Linked from the `Gotham Agent OS` project note; decisions note updated
+- [x] Checked: Gotham mapped all 16 notes into Wayne Tower; 70 links from them, none unresolved (41 buildings in total)
+
+## Step 15 — Talk directly to crew agents in Comms
+Comms gets a **To** selector: Alfred (local model, as before) or any crew agent (e.g. Nightwing). Clicking an agent in the roster opens Comms with that agent selected.
+- [x] A message to an agent becomes a one-step "direct" mission, queued at once (sending it is the approval), run by `gotham-runner` with Copilot CLI; the agent's answer comes back into the chat. Alfred is not involved
+- [x] Follow-ups: the last few turns of that conversation are included in each message, so the agent keeps the context
+- [x] Runner uses a direct-message prompt for these steps
+- [x] Each message runs the agent once and uses Copilot credits; the chat says so
+- [x] Tests (102 pass) and a live check in the HUD: clicked Nightwing in the roster → Comms opened with "To: Nightwing" → asked about 07 Archive → the user's running `gotham-runner` picked it up → Nightwing's answer appeared in the chat (migration 0005)
+- [ ] The runner already running in the user's terminal still uses the old prompt for direct messages until restarted
+
 ---
 
 ## Plan A — Obsidian vault integration (not started)
@@ -518,6 +535,10 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
+- 2026-11-27 — Step 15 done: talk directly to crew agents in Comms (To selector, roster click), answers via the runner; conversation context carried in each message.
+- 2026-11-27 — Step 15 started: direct comms with crew agents.
+- 2026-11-27 — Step 14 done: 16 documentation notes in the vault (`03 Projects/Gotham Agent OS/Documentation/`), linked from the project note; 5 decisions added to the decisions note.
+- 2026-11-27 — Step 14 started: project documentation as linked notes in the vault.
 - 2026-11-27 — Step 13 done: Alfred orchestrates missions (plan → approve → runner runs crew agents → Alfred's report). `gotham-runner` added. Static-file caching fixed. Migration 0004.
 - 2026-11-27 — Step 13 started: Alfred as orchestrator (missions, crew steps, approval, host runner, final report).
 - 2026-11-27 — Step 12 done: Copilot CLI agents report live to Gotham through `~/.copilot/hooks/gotham.json`; `gotham-agent` launcher; vault agents linked into `~/.copilot/agents`. File actions now move agents; register accepts `provider`. First real run of Nightwing verified.

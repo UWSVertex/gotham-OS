@@ -831,8 +831,10 @@ $("roster").addEventListener("click", (e) => {
   if (!li) return;
   const agent = state.agents.get(li.dataset.agent);
   const node = agent?.node && state.nodes.get(agent.node);
-  if (node) { flyToNode(node); openInspector(node.path, { fly: false }); }
-  else flyToDistrict("midtown");
+  if (node) flyToNode(node);
+  // Talk to them: crew agents directly, Alfred as the orchestrator.
+  openDrawer("comms");
+  comms?.talkTo(agent?.slug === "local-alfred" ? "alfred" : agent?.slug);
 });
 $("recent-list").addEventListener("click", (e) => {
   const li = e.target.closest("li[data-path]");

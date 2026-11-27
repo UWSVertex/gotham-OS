@@ -121,6 +121,7 @@ def step_payload(step: MissionStep) -> dict:
         "agent": step.agent.slug if step.agent_id else None,
         "agent_name": step.agent.name if step.agent_id else "unknown agent",
         "cli_id": cli_id(step.agent) if step.agent_id else None,
+        "mode": step.mission.kind,
         "provider": step.agent.provider if step.agent_id else "",
         "instruction": step.instruction,
         "status": step.status,
@@ -136,6 +137,7 @@ def mission_payload(mission: Mission) -> dict:
     return {
         "id": mission.id,
         "request": mission.request,
+        "kind": mission.kind,
         "model": mission.model,
         "status": mission.status,
         "reply": mission.reply,
@@ -210,6 +212,31 @@ def plan_mission(request_text: str, model: str) -> Mission:
     return mission
 
 
+# ---------- direct messages: talk to one crew agent ------------------------------------------
+
+MAX_HISTORY_CHARS = 6000
+
+
+def direct_message(agent: Agent, text: str, history: list[dict] | None = None) -> Mission:
+    """A message from you to one crew agent. Sending it is the approval: the step is queued
+    at once and the agent's answer becomes the mission's summary (Alfred is not involved)."""
+    if agent.provider.lower() not in RUNNABLE_PROVIDERS or not agent.config_path:
+        raise ValueError(f"{agent.name} cannot be messaged yet: only crew agents defined in the vault can.")
+    turns = []
+    for turn in (history or [])[-8:]:
+        if isinstance(turn, dict) and turn.get("role") in ("user", "assistant") and isinstance(turn.get("content"), str):
+            who = "User" if turn["role"] == "user" else agent.name.split(" · ")[0]
+            turns.append(f"{who}: {turn['content'].strip()}")
+    transcript = "\n\n".join(turns)[-MAX_HISTORY_CHARS:]
+    instruction = (f"Conversation so far:\n{transcript}\n\nNew message from the user:\n{text}" if transcript else text)
+    with transaction.atomic():
+        mission = Mission.objects.create(request=text, kind=Mission.Kind.DIRECT, status=Mission.Status.RUNNING)
+        MissionStep.objects.create(mission=mission, order=1, agent=agent, instruction=instruction,
+                                   status=MissionStep.Status.QUEUED)
+    _broadcast(mission)
+    return mission
+
+
 # ---------- 2. approve / cancel ---------------------------------------------------------
 
 def approve(mission: Mission) -> Mission:
@@ -274,7 +301,15 @@ def record_result(step: MissionStep, ok: bool, output: str, error: str = "") -> 
     _broadcast(mission)
     open_steps = mission.steps.filter(status__in=[MissionStep.Status.QUEUED, MissionStep.Status.RUNNING]).exists()
     if not open_steps and mission.status == Mission.Status.RUNNING:
-        summarise(mission)
+        if mission.kind == Mission.Kind.DIRECT:
+            # A direct message: the agent's answer goes straight back to you.
+            mission.summary = step.output if ok else ""
+            mission.error = "" if ok else f"{step.agent.name if step.agent_id else 'The agent'} could not answer: {step.error}"
+            mission.status = Mission.Status.DONE if ok else Mission.Status.FAILED
+            mission.save()
+            _broadcast(mission)
+        else:
+            summarise(mission)
     return mission
 
 

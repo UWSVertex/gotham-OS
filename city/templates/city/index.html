@@ -170,6 +170,9 @@
             </div>
             <section class="panel comms" data-panel="comms">
               <div class="comms-bar">
+                <label class="model-pick to-pick"><span>To</span><select id="comms-to" aria-label="Who you are talking to"><option value="alfred">Alfred · Local (orchestrator)</option></select></label>
+              </div>
+              <div class="comms-bar" id="alfred-bar">
                 <label class="model-pick"><span>Brain</span><select id="model-select" aria-label="Model"><option value="">Loading models…</option></select></label>
                 <label class="persona" title="Answer as Alfred, with a summary of the city"><input type="checkbox" id="persona" checked><span>Alfred</span></label>
                 <button class="tool-btn icon" id="comms-refresh" type="button" aria-label="Reload models" title="Reload models"><svg class="ico"><use href="#i-reset"/></svg></button>

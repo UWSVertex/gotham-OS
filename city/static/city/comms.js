@@ -72,7 +72,7 @@ export function initComms({ token, onLog, onSignal }) {
     storageSet("gotham-model", select.value);
     setSvc("svc-brain", select.value ? "ok" : "warn", select.value || "none");
   });
-  $("comms-refresh").addEventListener("click", () => { loadModels(); loadVoice(); });
+  $("comms-refresh").addEventListener("click", () => { loadModels(); loadVoice(); loadCrew(); });
 
   async function loadVoice() {
     try {
@@ -281,12 +281,108 @@ export function initComms({ token, onLog, onSignal }) {
     sendMission(text);
   });
 
+  // ---------- direct comms with one crew agent ----------
+  const toSelect = $("comms-to");
+  const crew = new Map();          // slug -> agent
+  const histories = new Map();     // slug -> [{role, content}]
+  const pendingDirect = new Map(); // mission id -> {bubble, slug}
+
+  async function loadCrew() {
+    try {
+      const res = await fetch("/api/agents/", { headers: headers() });
+      const data = await res.json();
+      const current = toSelect.value;
+      crew.clear();
+      for (const a of data.agents || []) {
+        if (a.config_path && (a.provider || "").toLowerCase() === "copilot") crew.set(a.slug, a);
+      }
+      toSelect.innerHTML = '<option value="alfred">Alfred · Local (orchestrator)</option>' +
+        [...crew.values()].map((a) => `<option value="${esc(a.slug)}">${esc(a.name)}</option>`).join("");
+      if (current && (current === "alfred" || crew.has(current))) toSelect.value = current;
+      applyTarget();
+    } catch (_) { /* roster not ready yet */ }
+  }
+
+  function target() { return toSelect.value || "alfred"; }
+
+  function applyTarget() {
+    const agent = crew.get(target());
+    $("alfred-bar").hidden = Boolean(agent);
+    $("comms-mission").hidden = Boolean(agent);
+    input.placeholder = agent
+      ? `Message ${agent.name.split(" · ")[0]}…  (Enter to send · each message runs the agent once and uses Copilot credits)`
+      : "Speak to Alfred…  Enter: chat · Ctrl+Enter: assign to the crew";
+  }
+  toSelect.addEventListener("change", () => { applyTarget(); input.focus(); });
+
+  function addAgentMessage(agent, text) {
+    log.querySelector(".comms-empty")?.remove();
+    const div = document.createElement("div");
+    div.className = "msg agent";
+    div.style.setProperty("--agent-color", agent.color || "#45d4ff");
+    div.innerHTML = `<span class="who">${esc(agent.name.split(" · ")[0])}</span><span class="text"></span>`;
+    div.querySelector(".text").textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  async function sendDirect(slug, text) {
+    const agent = crew.get(slug);
+    const history = histories.get(slug) || [];
+    addMessage("user", text).querySelector(".who").textContent = `You → ${agent.name.split(" · ")[0]}`;
+    const bubble = addAgentMessage(agent, "");
+    bubble.classList.add("streaming");
+    bubble.insertAdjacentHTML("beforeend", '<span class="wait">Sent. Waiting for the runner… (if this does not start, run <code>gotham-runner</code> in a terminal)</span>');
+    try {
+      const res = await fetch("/api/missions/", {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ agent: slug, request: text, history: history.slice(-8) }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      history.push({ role: "user", content: text });
+      histories.set(slug, history);
+      pendingDirect.set(data.mission.id, { bubble, slug });
+      onLog?.(`<b>You</b> → ${esc(agent.name)}: ${esc(text.slice(0, 80))}`);
+    } catch (err) {
+      bubble.remove();
+      addMessage("error", `Could not reach ${agent.name}: ${err.message}`);
+    }
+  }
+
+  function updateDirect(m) {
+    const pending = pendingDirect.get(m.id);
+    if (!pending) return;
+    const { bubble, slug } = pending;
+    const wait = bubble.querySelector(".wait");
+    const step = (m.steps || [])[0];
+    if (step?.status === "running" && wait) wait.textContent = `Working on it (runner: ${step.runner})…`;
+    if (m.status === "done" || m.status === "failed") {
+      pendingDirect.delete(m.id);
+      bubble.classList.remove("streaming");
+      wait?.remove();
+      if (m.status === "done") {
+        bubble.querySelector(".text").textContent = m.summary || "(no answer)";
+        const history = histories.get(slug) || [];
+        history.push({ role: "assistant", content: m.summary || "" });
+        histories.set(slug, history);
+      } else {
+        bubble.remove();
+        addMessage("error", m.error || "The agent could not answer.");
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+  }
+
   $("comms-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || controller) return;
     input.value = "";
-    send(text);
+    if (crew.has(target())) sendDirect(target(), text);
+    else send(text);
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) {
@@ -306,6 +402,7 @@ export function initComms({ token, onLog, onSignal }) {
 
   loadModels();
   loadVoice();
+  loadCrew();
   setInterval(loadVoice, 30000);
 
   // Show recent unfinished missions after a reload.
@@ -314,15 +411,22 @@ export function initComms({ token, onLog, onSignal }) {
       const res = await fetch("/api/missions/?limit=5", { headers: headers() });
       const data = await res.json();
       for (const m of (data.missions || []).reverse()) {
-        if (["awaiting_approval", "running", "reporting"].includes(m.status)) renderMission(m);
+        if (m.kind !== "direct" && ["awaiting_approval", "running", "reporting"].includes(m.status)) renderMission(m);
       }
     } catch (_) { /* no missions yet */ }
   })();
 
   return {
     focus() { setTimeout(() => input.focus(), 50); },
+    talkTo(slug) {
+      toSelect.value = slug === "alfred" || crew.has(slug) ? slug : "alfred";
+      applyTarget();
+      setTimeout(() => input.focus(), 50);
+    },
     onEvent(event, payload) {
+      if (event === "agent.registered") { loadCrew(); return; }
       if (event !== "mission.updated" || !payload?.id) return;
+      if (payload.kind === "direct") { updateDirect(payload); return; }
       const known = missionCards.has(payload.id);
       if (known || ["awaiting_approval", "running", "reporting"].includes(payload.status)) renderMission(payload);
       if (payload.status === "done" && known) onLog?.(`<b>Alfred</b> reported on mission ${payload.id}`);

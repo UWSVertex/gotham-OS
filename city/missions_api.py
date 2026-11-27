@@ -2,6 +2,7 @@
 
 HUD
   POST /api/missions/                   {request, model}   Alfred plans (may take a few seconds)
+                                        {request, agent, history?} a direct message to one crew agent
   GET  /api/missions/?limit=10          recent missions
   GET  /api/missions/<id>/              one mission with its steps
   POST /api/missions/<id>/approve/      queue the steps for the crew
@@ -21,7 +22,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from . import missions
 from .api import _error, _unauthorised
-from .models import Mission, MissionStep
+from .models import Agent, Mission, MissionStep
 
 
 def _json(request: HttpRequest) -> dict:
@@ -55,6 +56,17 @@ def mission_list(request: HttpRequest) -> JsonResponse:
     model = str(data.get("model", "")).strip()
     if not text:
         return _error("Tell Alfred what the mission is.", 400)
+    if data.get("agent"):
+        # A direct message to one crew agent.
+        agent = Agent.objects.filter(slug=str(data["agent"])).first()
+        if agent is None:
+            return _error("Unknown agent.", 404)
+        history = data.get("history") if isinstance(data.get("history"), list) else []
+        try:
+            mission = missions.direct_message(agent, text[:4000], history)
+        except ValueError as exc:
+            return _error(str(exc), 400)
+        return JsonResponse({"mission": missions.mission_payload(mission)}, status=201)
     if not model:
         return _error("Choose a model for Alfred.", 400)
     mission = missions.plan_mission(text[:4000], model)

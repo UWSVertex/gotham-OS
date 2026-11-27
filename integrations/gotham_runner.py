@@ -39,12 +39,20 @@ Work inside this folder. When you finish, your final message is your report to A
 lead with the findings, cite file paths, and say what you could not check."""
 
 
+DIRECT_PROMPT = """Message from the user, sent to you through Gotham OS Comms.
+
+{instruction}
+
+Work inside this folder. Answer the user directly and conversationally; cite file paths when you used files."""
+
+
 def build_command(step: dict) -> list[str]:
     """The CLI call for one step. Only Copilot is supported for now."""
     provider = (step.get("provider") or "").lower()
     if provider != "copilot":
         raise ValueError(f"This runner cannot run {step.get('provider') or 'unknown'} agents yet.")
-    prompt = PROMPT.format(instruction=step["instruction"])
+    template = DIRECT_PROMPT if step.get("mode") == "direct" else PROMPT
+    prompt = template.format(instruction=step["instruction"])
     return ["copilot", "--agent", step["cli_id"], "-p", prompt, "-s", "--no-ask-user"]
 
 
