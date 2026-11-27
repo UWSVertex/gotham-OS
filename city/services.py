@@ -59,13 +59,20 @@ def normalise_path(path: str) -> str:
 
 # ----- agents ----------------------------------------------------------
 
-def register_agent(name: str, role: str = "", color: str | None = None) -> tuple[Agent, bool]:
+def register_agent(
+    name: str, role: str = "", color: str | None = None, provider: str = ""
+) -> tuple[Agent, bool]:
+    """Find or create an agent. With a provider, the agent is "<name> · <Provider>" with slug
+    "<provider>-<name>", the same as agents defined in the vault (see agent_configs)."""
     name = name.strip()
+    provider = provider.strip()
     if not name:
         raise TelemetryError("Agent name is required.")
-    slug = slug_for(name)
+    slug = slug_for(f"{provider} {name}" if provider else name)
+    display = f"{name} · {provider}"[:64] if provider else name
     agent, created = Agent.objects.get_or_create(
-        slug=slug, defaults={"name": name, "role": role, **({"color": color} if color else {})}
+        slug=slug,
+        defaults={"name": display, "role": role, "provider": provider, **({"color": color} if color else {})},
     )
     if not created:
         changed = False
@@ -106,8 +113,12 @@ def report(
     previous_status = agent.status
     now = timezone.now()
 
+    # Reading, writing or running on a file also takes the agent there, so the beacon
+    # follows the work without the client sending separate moves.
+    moving = node is not None and (action == "move" or (action in ACCESS_ACTIONS and previous_node != node))
+
     with transaction.atomic():
-        if action == "move":
+        if moving:
             agent.current_node = node
         new_status = status or ACTION_TO_STATUS.get(action) or agent.status
         agent.status = new_status
@@ -124,15 +135,15 @@ def report(
             node=node,
             kind=ACTION_TO_KIND[action],
             message=message,
-            payload={**(payload or {}), **({"from": previous_node.path} if previous_node and action == "move" else {})},
+            payload={**(payload or {}), **({"from": previous_node.path} if previous_node and moving else {})},
         )
 
         pulsed_link = None
-        if action == "move" and previous_node is not None and previous_node != node:
+        if moving and previous_node is not None and previous_node != node:
             pulsed_link = _pulse_link(previous_node, node, now)
 
     # Broadcast after the database write has been committed.
-    if action == "move":
+    if moving:
         events.broadcast("agent.moved", {
             **agent_payload(agent),
             "from": previous_node.path if previous_node else None,
@@ -190,6 +201,10 @@ def agent_payload(agent: Agent) -> dict[str, Any]:
         "name": agent.name,
         "role": agent.role,
         "color": agent.color,
+        "provider": agent.provider,
+        "description": agent.description,
+        "tools": agent.tools,
+        "config_path": agent.config_path,
         "status": agent.status,
         "node": node.path if node else None,
         "x": node.x if node else None,

@@ -144,6 +144,11 @@ class Agent(models.Model):
     name = models.CharField(max_length=64, unique=True)
     slug = models.SlugField(max_length=64, unique=True)
     role = models.CharField(max_length=120, blank=True)
+    # Agents defined in the vault (Gotham/Agents/<Provider>/…/*.agent.md) fill these in.
+    provider = models.CharField(max_length=32, blank=True, help_text="e.g. Copilot, Claude, Local")
+    description = models.TextField(blank=True)
+    tools = models.JSONField(default=list, blank=True)
+    config_path = models.CharField(max_length=1024, blank=True, help_text="Vault path of the agent's definition file")
     color = models.CharField(max_length=7, default="#ffd60a")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.IDLE)
 
@@ -194,3 +199,60 @@ class AgentEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.agent} {self.kind}"
+
+
+class Mission(models.Model):
+    """A request you give Alfred. He plans it as steps for crew agents, then reports back."""
+
+    class Status(models.TextChoices):
+        PLANNING = "planning", "Planning"
+        AWAITING = "awaiting_approval", "Awaiting approval"
+        RUNNING = "running", "Running"
+        REPORTING = "reporting", "Reporting"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    request = models.TextField()
+    model = models.CharField(max_length=120, blank=True)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.PLANNING)
+    reply = models.TextField(blank=True, help_text="Alfred's message when he presents the plan")
+    summary = models.TextField(blank=True, help_text="Alfred's final report")
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Mission {self.pk}: {self.request[:40]}"
+
+
+class MissionStep(models.Model):
+    """One task for one crew agent, run by a runner on a machine with the agent's CLI."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending approval"
+        QUEUED = "queued", "Queued"
+        RUNNING = "running", "Running"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    mission = models.ForeignKey(Mission, on_delete=models.CASCADE, related_name="steps")
+    order = models.PositiveSmallIntegerField(default=0)
+    agent = models.ForeignKey(Agent, on_delete=models.SET_NULL, null=True, blank=True, related_name="mission_steps")
+    instruction = models.TextField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    output = models.TextField(blank=True)
+    error = models.TextField(blank=True)
+    runner = models.CharField(max_length=120, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["mission", "order"]
+
+    def __str__(self) -> str:
+        return f"Step {self.order} of mission {self.mission_id}"

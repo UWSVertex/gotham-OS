@@ -130,11 +130,13 @@ export function createHud({ state, bloom, controls, api, recentNodes, onDistrict
       </div>
       <div>
         <div class="name">${esc(agent.name || agent.slug)}</div>
-        <div class="role">${esc(agent.role || "field agent")}</div>
+        <div class="role" title="${esc(agent.description || "")}">${esc(agent.role || "field agent")}</div>
         <span class="badge status-${esc(agent.status)}">${esc(agent.status || "idle")}</span>
       </div>
       <dl>
-        <dt>Location</dt><dd title="${esc(agent.node || "")}">${esc(agent.node || "Wayne Tower plaza")}</dd>
+        ${agent.provider ? `<dt>Runs on</dt><dd>${esc(agent.provider)}</dd>` : ""}
+        ${agent.tools?.length ? `<dt>Tools</dt><dd>${esc(agent.tools.join(", "))}</dd>` : ""}
+        <dt>Location</dt><dd title="${esc(agent.node || "")}">${esc(agent.node && agent.node === agent.config_path ? "home (its definition file)" : agent.node || "Wayne Tower plaza")}</dd>
         <dt>District</dt><dd>${esc(district ? district.name : "—")}</dd>
         <dt>Last seen</dt><dd>${esc(agent.last_seen_at ? ago(Date.parse(agent.last_seen_at)) : "never")}</dd>
         <dt>Today</dt><dd>${today === undefined ? "…" : `${today} event${today === 1 ? "" : "s"}`}</dd>

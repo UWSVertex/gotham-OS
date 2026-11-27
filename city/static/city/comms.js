@@ -103,6 +103,7 @@ export function initComms({ token, onLog, onSignal }) {
 
   function setBusy(busy) {
     sendBtn.disabled = busy;
+    $("comms-mission").disabled = busy;
     stopBtn.hidden = !busy;
     select.disabled = busy;
   }
@@ -185,6 +186,101 @@ export function initComms({ token, onLog, onSignal }) {
     }
   }
 
+  // ---------- missions: Alfred plans, the crew works, Alfred reports ----------
+  const missionCards = new Map(); // mission id -> card element
+  const reported = new Set();     // missions whose report is already in the conversation
+  const STATE_LABEL = {
+    planning: "planning", awaiting_approval: "needs your OK", running: "crew at work",
+    reporting: "Alfred is writing", done: "done", failed: "failed", cancelled: "cancelled",
+  };
+
+  function renderMission(m) {
+    log.querySelector(".comms-empty")?.remove();
+    let card = missionCards.get(m.id);
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "mission";
+      missionCards.set(m.id, card);
+      log.appendChild(card);
+    }
+    const steps = (m.steps || []).map((st) => `
+      <li>
+        <span class="chip ${esc(st.status)}">${esc(st.status === "pending" ? "planned" : st.status)}</span>
+        <b>${esc(st.agent_name)}</b>
+        <span class="note">${st.runner ? esc(st.runner) : ""}</span>
+        <span class="instr">${esc(st.instruction)}</span>
+        ${st.output || st.error ? `<details><summary>${st.error ? "error" : "report from " + esc(st.agent_name.split(" · ")[0])}</summary><pre>${esc(st.output || st.error)}</pre></details>` : ""}
+      </li>`).join("");
+    const awaiting = m.status === "awaiting_approval";
+    card.innerHTML = `
+      <div class="mission-head">Mission ${m.id}<span class="state chip ${esc(m.status)}">${esc(STATE_LABEL[m.status] || m.status)}</span></div>
+      ${m.reply && m.status !== "done" || (m.reply && m.steps?.length) ? `<div class="plan">${esc(m.reply)}</div>` : ""}
+      ${steps ? `<ol>${steps}</ol>` : ""}
+      ${awaiting ? `<div class="actions"><button class="btn primary" data-approve="${m.id}">Approve</button><button class="btn ghost" data-cancel="${m.id}">Cancel</button><span class="note">Each step runs the agent once (uses Copilot credits). Start the runner with <code>gotham-runner</code>.</span></div>` : ""}
+      ${m.status === "running" && (m.steps || []).some((st) => st.status === "queued") && !(m.steps || []).some((st) => st.status === "running") ? `<div class="note">Waiting for a runner… start it in a terminal with <code>gotham-runner</code>.</div>` : ""}
+      ${m.summary ? `<div class="report"><span class="who">Alfred's report</span>${esc(m.summary)}</div>` : ""}
+      ${m.error ? `<div class="err">${esc(m.error)}</div>` : ""}`;
+    if (m.summary && !reported.has(m.id)) {
+      reported.add(m.id);
+      conversation.push({ role: "assistant", content: m.summary }); // so you can ask follow-ups
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function missionAction(id, action) {
+    try {
+      const res = await fetch(`/api/missions/${id}/${action}/`, { method: "POST", headers: headers() });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      renderMission(data.mission);
+      onLog?.(`<b>Mission ${id}</b> ${action === "approve" ? "approved — crew dispatched" : "cancelled"}`);
+    } catch (err) {
+      addMessage("error", `Could not ${action} mission ${id}: ${err.message}`);
+    }
+  }
+  log.addEventListener("click", (e) => {
+    const approve = e.target.closest("[data-approve]");
+    const cancelBtn = e.target.closest("[data-cancel]");
+    if (approve) { approve.disabled = true; missionAction(approve.dataset.approve, "approve"); }
+    if (cancelBtn) missionAction(cancelBtn.dataset.cancel, "cancel");
+  });
+
+  async function sendMission(text) {
+    const model = select.value;
+    if (!model) { addMessage("error", "Choose a model for Alfred first."); return; }
+    addMessage("user", text);
+    conversation.push({ role: "user", content: text });
+    const waiting = addMessage("alfred", "Very good, sir. Let me consider who should handle this…");
+    waiting.classList.add("streaming");
+    setBusy(true);
+    try {
+      const res = await fetch("/api/missions/", {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ request: text, model }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      waiting.remove();
+      renderMission(data.mission);
+      onLog?.(`<b>Alfred</b> planned mission ${data.mission.id} (${data.mission.steps.length} step${data.mission.steps.length === 1 ? "" : "s"})`);
+    } catch (err) {
+      waiting.remove();
+      conversation.pop();
+      addMessage("error", `Alfred could not plan that: ${err.message}`);
+    } finally {
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  $("comms-mission").addEventListener("click", () => {
+    const text = input.value.trim();
+    if (!text || controller) return;
+    input.value = "";
+    sendMission(text);
+  });
+
   $("comms-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -193,7 +289,10 @@ export function initComms({ token, onLog, onSignal }) {
     send(text);
   });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) {
+      e.preventDefault();
+      $("comms-mission").click();
+    } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       $("comms-form").requestSubmit();
     }
@@ -209,7 +308,24 @@ export function initComms({ token, onLog, onSignal }) {
   loadVoice();
   setInterval(loadVoice, 30000);
 
+  // Show recent unfinished missions after a reload.
+  (async () => {
+    try {
+      const res = await fetch("/api/missions/?limit=5", { headers: headers() });
+      const data = await res.json();
+      for (const m of (data.missions || []).reverse()) {
+        if (["awaiting_approval", "running", "reporting"].includes(m.status)) renderMission(m);
+      }
+    } catch (_) { /* no missions yet */ }
+  })();
+
   return {
     focus() { setTimeout(() => input.focus(), 50); },
+    onEvent(event, payload) {
+      if (event !== "mission.updated" || !payload?.id) return;
+      const known = missionCards.has(payload.id);
+      if (known || ["awaiting_approval", "running", "reporting"].includes(payload.status)) renderMission(payload);
+      if (payload.status === "done" && known) onLog?.(`<b>Alfred</b> reported on mission ${payload.id}`);
+    },
   };
 }

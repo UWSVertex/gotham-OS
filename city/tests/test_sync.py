@@ -154,3 +154,54 @@ class SeedDemoTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command("seed_demo", vault=Path(tmp), stdout=open(os.devnull, "w"))
             self.assertEqual((Path(tmp) / "my-note.md").read_text(), "mine")
+
+
+class AgentConfigTests(TestCase):
+    AGENT = "---\nname: Nightwing\ndescription: Research specialist. Read-only.\ntools:\n  - read\n  - search\n---\nYou are Nightwing.\n"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.sync = WorkspaceSync(self.root)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write(self, rel, text):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def test_agent_file_registers_an_idle_agent_on_its_own_building(self):
+        from city.models import Agent
+        self.write("Gotham/Agents/Copilot/nightwing/nightwing.agent.md", self.AGENT)
+        self.write("Gotham/Agents/README.md", "not an agent")
+        self.sync.full_scan()
+        agent = Agent.objects.get()
+        self.assertEqual(agent.slug, "copilot-nightwing")
+        self.assertEqual(agent.name, "Nightwing · Copilot")
+        self.assertEqual(agent.provider, "Copilot")
+        self.assertEqual(agent.tools, ["read", "search"])
+        self.assertEqual(agent.role, "Research specialist.")
+        self.assertEqual(agent.status, Agent.Status.IDLE)
+        self.assertEqual(agent.current_node.path, "Gotham/Agents/Copilot/nightwing/nightwing.agent.md")
+
+    def test_edit_updates_and_delete_unlinks_but_keeps_the_agent(self):
+        from city.models import Agent
+        path = self.write("Gotham/Agents/Copilot/nightwing/nightwing.agent.md", self.AGENT)
+        self.sync.full_scan()
+        self.write("Gotham/Agents/Copilot/nightwing/nightwing.agent.md", self.AGENT.replace("Research specialist.", "Scout."))
+        self.sync.sync_file(path)
+        self.assertEqual(Agent.objects.get().role, "Scout.")
+        path.unlink()
+        self.sync.remove_file(path)
+        agent = Agent.objects.get()
+        self.assertEqual(agent.config_path, "")
+        self.assertIsNone(agent.current_node)
+
+    def test_files_outside_the_agents_folder_are_ignored(self):
+        from city.models import Agent
+        self.write("03 Projects/thing.agent.md", self.AGENT)
+        self.sync.full_scan()
+        self.assertFalse(Agent.objects.exists())

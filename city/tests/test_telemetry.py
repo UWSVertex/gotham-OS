@@ -200,3 +200,46 @@ class ActivityApiTests(TestCase):
         data = self.client.get("/api/activity/", {"limit": 1}).json()
         self.assertEqual(len(data["files"]), 1)
         self.assertEqual(self.client.get("/api/activity/", {"days": "x"}).status_code, 400)
+
+
+
+class ImplicitMoveAndProviderTests(TestCase):
+    def setUp(self):
+        import city.services as services_module
+        self.services_module = services_module
+        self._orig = events.broadcast
+        self.recorder = BroadcastRecorder()
+        services_module.events.broadcast = self.recorder  # type: ignore[attr-defined]
+        self.a = make_node("notes/a.md")
+        self.b = make_node("notes/b.md")
+        MemoryLink.objects.create(source=self.a, target=self.b, target_ref="b")
+
+    def tearDown(self):
+        self.services_module.events.broadcast = self._orig  # type: ignore[attr-defined]
+
+    def test_reading_a_file_moves_the_agent_and_pulses_the_link(self):
+        agent, _ = register_agent("Scout")
+        report(agent, "read", path="notes/a.md")
+        report(agent, "write", path="notes/b.md")
+        agent.refresh_from_db()
+        self.assertEqual(agent.current_node, self.b)
+        self.assertEqual(self.recorder.names().count("agent.moved"), 2)
+        self.assertIn("link.pulsed", self.recorder.names())
+        self.assertEqual(MemoryLink.objects.get().pulse_count, 1)
+
+    def test_rereading_the_same_file_does_not_move_again(self):
+        agent, _ = register_agent("Scout")
+        report(agent, "read", path="notes/a.md")
+        self.recorder.sent.clear()
+        report(agent, "read", path="notes/a.md")
+        self.assertNotIn("agent.moved", self.recorder.names())
+
+    def test_register_with_provider_matches_vault_naming(self):
+        agent, created = register_agent("Nightwing", provider="Copilot")
+        self.assertTrue(created)
+        self.assertEqual((agent.slug, agent.name, agent.provider), ("copilot-nightwing", "Nightwing · Copilot", "Copilot"))
+        again, created = register_agent("Nightwing", provider="Copilot")
+        self.assertFalse(created)
+        self.assertEqual(again.pk, agent.pk)
+        r = self.client.post("/api/agents/", data=json.dumps({"name": "Explore", "provider": "Claude"}), content_type="application/json")
+        self.assertEqual(r.json()["agent"]["slug"], "claude-explore")

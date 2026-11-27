@@ -14,7 +14,7 @@ from pathlib import Path
 from django.db import transaction
 from django.db.models import Count, Q
 
-from . import events
+from . import agent_configs, events
 from .districts import district_for_path
 from .layout import building_height, position_in_district
 from .models import District, MemoryLink, MemoryNode
@@ -125,6 +125,7 @@ class WorkspaceSync:
             self._relayout(affected)
 
         events.broadcast(events.FILE_UPDATED, self._node_payload(node))
+        agent_configs.sync_agent_for_node(node)  # agent definitions in Gotham/Agents/
         return node
 
     def remove_file(self, abs_path: str | Path) -> bool:
@@ -138,6 +139,7 @@ class WorkspaceSync:
         with transaction.atomic():
             district_id = node.district_id
             linked = self._linked_district_ids(node)
+            agent_configs.unlink_config(rel_path)
             node.delete()  # outgoing links cascade; incoming links go to target=NULL
             self._relayout({district_id} | linked)
         events.broadcast(events.FILE_DELETED, {"path": rel_path})
@@ -159,6 +161,7 @@ class WorkspaceSync:
                 counts["removed"] += 1
         # Re-run the layout everywhere, so a change to district anchors moves every building.
         self._relayout(set(District.objects.values_list("id", flat=True)))
+        agent_configs.sync_all()
         events.broadcast(events.GRAPH_SYNC, {"nodes": MemoryNode.objects.count()})
         return counts
 

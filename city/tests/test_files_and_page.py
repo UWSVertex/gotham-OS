@@ -80,3 +80,19 @@ class PageTests(TestCase):
         self.assertIn("city/app.js", html)
         self.assertIn("city/vendor/three.module.js", html)
         self.assertIn('id="city-ws-path"', html)
+
+
+
+class StaticCachingTests(TestCase):
+    async def test_static_files_must_be_revalidated(self):
+        from asgiref.testing import ApplicationCommunicator
+        from agentos.asgi import application
+        comm = ApplicationCommunicator(application, {
+            "type": "http", "method": "GET", "path": "/static/city/app.js", "raw_path": b"/static/city/app.js",
+            "query_string": b"", "headers": [(b"host", b"127.0.0.1")], "http_version": "1.1", "scheme": "http",
+            "server": ("127.0.0.1", 8000), "client": ("127.0.0.1", 1234),
+        })
+        await comm.send_input({"type": "http.request", "body": b"", "more_body": False})
+        start = await comm.receive_output(timeout=5)
+        self.assertEqual(start["status"], 200)
+        self.assertIn((b"cache-control", b"no-cache"), start["headers"])

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Start the Gotham runner: it runs approved mission steps with the crew's CLIs on this machine.
+exec /usr/bin/python3 "$(dirname "$(readlink -f "$0")")/gotham_runner.py" "$@"

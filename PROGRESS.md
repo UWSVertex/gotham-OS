@@ -152,6 +152,47 @@ Folder → district mapping:
 - [x] Gotham in Docker now reads the real vault: `.env` has `GOTHAM_VAULT` = the vault and `GOTHAM_PORT=8100`; the demo database volume was cleared, so there are no demo agents. Open http://127.0.0.1:8100 (24 buildings, 0 agents until real agents report)
 - [ ] Obsidian settings (daily notes, templates, attachments, new-note folder) take effect after reloading Obsidian
 
+## Step 11 — Agents defined in the vault appear in the roster
+The user keeps agent definitions in the vault: `Gotham/Agents/<Provider>/<name>/<name>.agent.md` (first one: `Gotham/Agents/Copilot/nightwing/nightwing.agent.md`, a read-only research agent for Copilot CLI).
+- [x] `Agent` gains `provider`, `description`, `tools`, `config_path` (migration)
+- [x] On every sync, each `*.agent.md` under `Gotham/Agents/<Provider>/` registers or updates an agent: name and description from the frontmatter, tools listed, provider from the folder (e.g. "Nightwing · Copilot")
+- [x] The agent starts idle, standing on its own config file's building; editing the file updates it; deleting the file keeps the agent and its history but unlinks the config
+- [x] Roster shows the provider; the dossier shows description, provider and tools
+- [x] Checked in Docker on the real vault: "Nightwing · Copilot" shows in the roster, the dossier (runs on Copilot; tools read, search; at home) and as a beacon on its file in The Narrows. 73 tests pass
+- [ ] Not in this step: actually running the agent and live telemetry (Copilot CLI hooks, on hold in Plan B). Copilot CLI also needs to find the file: later, link `~/.copilot/agents` to this vault folder
+
+## Step 12 — Run vault agents through Copilot CLI, live on the map
+Copilot CLI 1.0.116 is installed (`/usr/bin/copilot`). Its built-in help (`copilot help hooks`) confirms: hook files in `~/.copilot/hooks/*.json`; Claude Code event names (`PostToolUse`, `PostToolUseFailure`, `SubagentStop`, `Stop`, `SessionStart`) receive Claude Code field names (`tool_name`, `tool_input`, `agent_type`), so one hook script serves both CLIs.
+- [x] `integrations/gotham_hook.py` (stdlib only, never blocks the CLI): turns tool calls into Gotham reports (read / write / execute / error), maps file paths into the vault, ignores files outside it
+- [x] Which agent: a subagent's `agent_type`; otherwise `GOTHAM_AGENT` set by the launcher; otherwise "<Provider> CLI"
+- [x] Server: reading, writing or running on a file also moves the agent there (beacon flies, link pulses); `POST /api/agents/` accepts `provider`, so hook-registered agents match vault-defined ones ("Nightwing · Copilot")
+- [x] `integrations/gotham-agent`: run a vault agent (`gotham-agent nightwing "task"`, or interactive without a task) from the vault folder
+- [x] `integrations/link-copilot-agents`: links each vault `*.agent.md` into `~/.copilot/agents/` (replaces only identical copies), so Obsidian edits apply to Copilot
+- [x] `~/.copilot/hooks/gotham.json` installed, pointing at Gotham on port 8100
+- [x] Tests for the hook's parsing and mapping (85 tests pass)
+- [x] Live run: `gotham-agent nightwing "Quick recon…"` through Copilot CLI (2.62 AI credits). Gotham recorded started → read (listing) → read `00 Home/Home.md` → finished, and Nightwing's beacon moved to Home and back to idle
+- [ ] Next: more crew agents (Oracle, Lucius); the same hook for Claude Code (`.claude/settings.json`); Copilot `/fleet` subagents to try
+
+## Step 13 — Alfred orchestrates: missions for the crew
+You give Alfred a mission in Comms. Alfred (local model) plans it and assigns steps to crew agents (vault-defined, e.g. Nightwing on Copilot). You approve, the crew does the work, each agent reports back to Alfred, and Alfred writes you one report.
+
+How it runs:
+- **Gotham (Docker)** keeps missions and asks Alfred (Ollama) to plan and to summarise
+- **Runner (host)**: `gotham-runner` runs approved steps with Copilot CLI (`copilot --agent … -p … -s`) and sends each agent's report back. It runs outside Docker because the CLIs and their logins live on the host; later a runner can also run on the Mac
+- **Approval first**: every mission waits for your OK before any agent starts (each step costs Copilot credits)
+
+- [x] Models: `Mission` (request, model, status, Alfred's plan message, final report) and `MissionStep` (agent, instruction, status, output)
+- [x] Planner: Alfred gets the request, the crew list (name, description, tools) and the city summary, and answers in a fixed JSON shape (reply + steps); unknown agents are dropped; no steps means Alfred answers directly
+- [x] Report: when every step has finished, Alfred turns the agents' reports into one answer for you
+- [x] API: `POST /api/missions/`, `GET /api/missions/<id>/`, `POST …/approve/`, `POST …/cancel/`; runner: `POST /api/missions/steps/claim/`, `POST /api/missions/steps/<id>/result/`
+- [x] Live updates: `mission.updated` events; Alfred appears as an agent ("Alfred · Local") and is busy while planning and reporting
+- [x] Comms: "Assign to crew" next to Send; mission card with the plan, Approve / Cancel, live step status, and Alfred's final report
+- [x] Tests (planner, approval, claim/result, summary, runner, static caching): 98 pass
+- [x] Live mission 1: "check 05 Business" → Alfred planned one Nightwing step in 9.6 s → approved → `gotham-runner --once` ran Copilot (19 s) → Alfred's report delivered. Alfred's report swapped Nightwing's recommendation for his own, so the report rules now require relaying agents' recommendations faithfully
+- [x] Live check in the HUD: "Assign to crew" created mission 2 with an Approve button (left waiting for the user)
+- [x] Fixed: browsers kept old JavaScript after updates. Static files now send `Cache-Control: no-cache`, and the page loads the app's JS/CSS with a version fingerprint
+- [ ] Next: run `gotham-runner` permanently (a user service); more crew agents; Claude Code as a provider; let later steps see earlier steps' reports
+
 ---
 
 ## Plan A — Obsidian vault integration (not started)
@@ -477,6 +518,12 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
+- 2026-11-27 — Step 13 done: Alfred orchestrates missions (plan → approve → runner runs crew agents → Alfred's report). `gotham-runner` added. Static-file caching fixed. Migration 0004.
+- 2026-11-27 — Step 13 started: Alfred as orchestrator (missions, crew steps, approval, host runner, final report).
+- 2026-11-27 — Step 12 done: Copilot CLI agents report live to Gotham through `~/.copilot/hooks/gotham.json`; `gotham-agent` launcher; vault agents linked into `~/.copilot/agents`. File actions now move agents; register accepts `provider`. First real run of Nightwing verified.
+- 2026-11-27 — Step 12 started: run vault agents through Copilot CLI with a Gotham hook.
+- 2026-11-27 — Step 11 done: vault agent definitions register agents (migration 0003 adds provider, description, tools, config path). Nightwing · Copilot is in the roster, idle at home.
+- 2026-11-27 — Step 11 started: agents defined in the vault (`Gotham/Agents/<Provider>/…/*.agent.md`) appear in the roster.
 - 2026-11-26 — Project committed and pushed to GitHub (`UWSVertex/gotham-OS`, branch `main`). Fixed the push error (local branch was `master`). `.claude/` and the third-party reference images in `docs/design/` are kept out of git.
 - 2026-11-26 — Agent hooks and the Gotham crew put on hold at the user's request; added to the roadmap (item 2).
 - 2026-11-26 — Plan B: researched Copilot CLI (hooks, custom agents, subagents, MCP) and planned one hook script for Claude Code and Copilot CLI plus a Gotham crew of custom agents. Not started.

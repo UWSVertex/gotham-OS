@@ -11,13 +11,16 @@
     @font-face { font-family: "Rajdhani"; font-weight: 700; font-display: swap; src: url("{% static 'city/vendor/fonts/rajdhani-latin-700-normal.woff2' %}") format("woff2"); }
     @font-face { font-family: "Share Tech Mono"; font-weight: 400; font-display: swap; src: url("{% static 'city/vendor/fonts/share-tech-mono-latin-400-normal.woff2' %}") format("woff2"); }
   </style>
-  <link rel="stylesheet" href="{% static 'city/city.css' %}">
+  <link rel="stylesheet" href="{% static 'city/city.css' %}?v={{ v }}">
   <script type="importmap">
   {
     "imports": {
       "three": "{% static 'city/vendor/three.module.js' %}",
       "three/addons/": "{% static 'city/vendor/addons/' %}",
-      "city/controls": "{% static 'city/vendor/controls/OrbitControls.js' %}"
+      "city/controls": "{% static 'city/vendor/controls/OrbitControls.js' %}",
+      "city/map": "{% static 'city/map.js' %}?v={{ v }}",
+      "city/hud": "{% static 'city/hud.js' %}?v={{ v }}",
+      "city/comms": "{% static 'city/comms.js' %}?v={{ v }}"
     }
   }
   </script>
@@ -176,9 +179,10 @@
                 <div class="comms-empty">Choose a brain and say hello to Alfred. Replies stream from your local model; nothing leaves this machine.</div>
               </div>
               <form class="comms-form" id="comms-form">
-                <textarea id="comms-input" rows="2" placeholder="Speak to Alfred…  (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
+                <textarea id="comms-input" rows="2" placeholder="Speak to Alfred…  Enter: chat · Ctrl+Enter: assign to the crew" aria-label="Message"></textarea>
                 <div class="comms-actions">
                   <button class="btn primary" id="comms-send" type="submit"><svg class="ico"><use href="#i-send"/></svg> Send</button>
+                  <button class="btn" id="comms-mission" type="button" title="Alfred plans it and assigns it to the crew (Ctrl+Enter)"><svg class="ico"><use href="#i-agents"/></svg> Assign to crew</button>
                   <button class="btn ghost" id="comms-stop" type="button" hidden>Stop</button>
                   <span class="comms-meta" id="comms-meta"></span>
                 </div>
@@ -287,6 +291,6 @@
   </div>
 
   {{ ws_path|json_script:"city-ws-path" }}
-  <script type="module" src="{% static 'city/app.js' %}"></script>
+  <script type="module" src="{% static 'city/app.js' %}?v={{ v }}"></script>
 </body>
 </html>

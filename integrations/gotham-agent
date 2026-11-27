@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Run a Gotham vault agent with Copilot CLI, so its beacon moves on the map as it works.
+#
+#   gotham-agent nightwing "Survey 04 Programming Documentation and list gaps"   # one task, then exit
+#   gotham-agent nightwing                                                        # interactive session
+#
+# The agent is the Copilot custom agent of that name (see link-copilot-agents). It runs from the
+# vault folder. GOTHAM_AGENT tells the Gotham hook whose beacon to move.
+set -euo pipefail
+
+VAULT="${GOTHAM_VAULT:-/home/kingtyrant/Documents/File-Management/Gotham-City/GothamOS}"
+agent="${1:?usage: gotham-agent <agent-name> [task]}"
+shift || true
+
+# The Gotham agent name is the custom agent's display name (frontmatter "name"), e.g. Nightwing.
+name="$(sed -n 's/^name:[[:space:]]*//p' "$HOME/.copilot/agents/${agent}.agent.md" 2>/dev/null | head -1 | tr -d '"')"
+export GOTHAM_AGENT="${name:-$agent}"
+export GOTHAM_PROVIDER="Copilot"
+
+cd "$VAULT"
+if [ "$#" -gt 0 ]; then
+  exec copilot --agent "$agent" -p "$*"
+else
+  exec copilot --agent "$agent"
+fi

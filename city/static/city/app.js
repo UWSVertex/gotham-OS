@@ -6,9 +6,9 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { buildGotham, LAND_Y } from "./map.js";
-import { createHud } from "./hud.js";
-import { initComms } from "./comms.js";
+import { buildGotham, LAND_Y } from "city/map"; // versioned in the page's import map
+import { createHud } from "city/hud";
+import { initComms } from "city/comms";
 
 const WS_PATH = JSON.parse(document.getElementById("city-ws-path").textContent);
 
@@ -529,7 +529,7 @@ function renderRoster() {
   $("roster").innerHTML = agents.map((a) => `
     <li data-agent="${esc(a.slug)}">
       <span class="orb" style="background:radial-gradient(circle at 35% 35%, #fff, ${esc(a.color || "#ffd60a")} 60%); box-shadow:0 0 14px ${esc(a.color || "#ffd60a")}"></span>
-      <span class="main-line"><b>${esc(a.name)}</b><small>${esc(a.role || "agent")} · ${esc(a.node || "waiting at Wayne Tower")}</small></span>
+      <span class="main-line"><b>${esc(a.name)}</b><small>${esc([a.provider, a.role || "agent"].filter(Boolean).join(" · "))} · ${esc(a.node && a.node === a.config_path ? "at home" : a.node || "waiting at Wayne Tower")}</small></span>
       <span class="tag status-${esc(a.status)}">${esc(a.status)}</span>
     </li>`).join("") || '<li class="empty">No agents yet. Register one with the Python client or POST /api/agents/.</li>';
 }
@@ -631,6 +631,7 @@ function agentFromPayload(p, node) {
 
 function handleEvent({ event, payload: p = {} }) {
   hud?.onEvent(event, p);
+  comms?.onEvent(event, p);
   switch (event) {
     case "graph.sync":
       if (p.districts) loadSnapshot(p); else scheduleRefresh(); // full_scan sends only a summary

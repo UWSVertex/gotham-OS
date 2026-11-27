@@ -74,6 +74,7 @@ def agents(request: HttpRequest) -> JsonResponse:
             name=str(data.get("name", "")),
             role=str(data.get("role", "") or ""),
             color=data.get("color") or None,
+            provider=str(data.get("provider", "") or ""),
         )
     except services.TelemetryError as exc:
         return _error(str(exc), 400)
