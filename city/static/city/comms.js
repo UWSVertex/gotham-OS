@@ -117,6 +117,7 @@ export function initComms({ token, onLog, onSignal }) {
     bubble.classList.add("streaming");
     const textEl = bubble.querySelector(".text");
     let reply = "";
+    let assignRequest = null; // set when Alfred decides to hand the work to the crew
     const started = performance.now();
     let firstTokenAt = null;
     controller = new AbortController();
@@ -150,6 +151,7 @@ export function initComms({ token, onLog, onSignal }) {
           if (!line) continue;
           const msg = JSON.parse(line);
           if (msg.error) throw new Error(msg.error);
+          if (msg.assign) assignRequest = msg.assign;
           if (msg.delta) {
             if (firstTokenAt === null) { firstTokenAt = performance.now(); meta.textContent = "replying…"; }
             reply += msg.delta;
@@ -158,6 +160,10 @@ export function initComms({ token, onLog, onSignal }) {
           }
           if (msg.done) done = msg;
         }
+      }
+      if (assignRequest && !reply.trim()) {
+        reply = "Very good, sir. I shall put that to the crew.";
+        textEl.textContent = reply;
       }
       conversation.push({ role: "assistant", content: reply });
       const secs = ((performance.now() - started) / 1000).toFixed(1);
@@ -184,6 +190,8 @@ export function initComms({ token, onLog, onSignal }) {
       setBusy(false);
       input.focus();
     }
+    // Alfred chose to delegate: plan it as a mission (you still approve before anyone starts).
+    if (assignRequest) sendMission(assignRequest, { echo: false });
   }
 
   // ---------- missions: Alfred plans, the crew works, Alfred reports ----------
@@ -245,11 +253,13 @@ export function initComms({ token, onLog, onSignal }) {
     if (cancelBtn) missionAction(cancelBtn.dataset.cancel, "cancel");
   });
 
-  async function sendMission(text) {
+  async function sendMission(text, { echo = true } = {}) {
     const model = select.value;
     if (!model) { addMessage("error", "Choose a model for Alfred first."); return; }
-    addMessage("user", text);
-    conversation.push({ role: "user", content: text });
+    if (echo) {
+      addMessage("user", text);
+      conversation.push({ role: "user", content: text });
+    }
     const waiting = addMessage("alfred", "Very good, sir. Let me consider who should handle this…");
     waiting.classList.add("streaming");
     setBusy(true);
@@ -266,7 +276,7 @@ export function initComms({ token, onLog, onSignal }) {
       onLog?.(`<b>Alfred</b> planned mission ${data.mission.id} (${data.mission.steps.length} step${data.mission.steps.length === 1 ? "" : "s"})`);
     } catch (err) {
       waiting.remove();
-      conversation.pop();
+      if (echo) conversation.pop();
       addMessage("error", `Alfred could not plan that: ${err.message}`);
     } finally {
       setBusy(false);
@@ -333,7 +343,7 @@ export function initComms({ token, onLog, onSignal }) {
     addMessage("user", text).querySelector(".who").textContent = `You → ${agent.name.split(" · ")[0]}`;
     const bubble = addAgentMessage(agent, "");
     bubble.classList.add("streaming");
-    bubble.insertAdjacentHTML("beforeend", '<span class="wait">Sent. Waiting for the runner… (if this does not start, run <code>gotham-runner</code> in a terminal)</span>');
+    bubble.insertAdjacentHTML("beforeend", '<span class="wait">Sent. Waiting for the crew to pick it up… (if this does not start, restart Gotham so its built-in runner comes on)</span>');
     try {
       const res = await fetch("/api/missions/", {
         method: "POST",

@@ -17,3 +17,9 @@ Add a new Copilot agent:
 3. Run `gotham-agent <name> "task"` and watch Gotham.
 
 Turn the hook off: delete `~/.copilot/hooks/gotham.json`.
+
+## Mission runner
+
+Gotham runs approved crew steps itself when the Copilot CLI is installed on the machine (the desktop app and `watch_workspace`). You do not need to start anything else. Set `GOTHAM_INLINE_RUNNER=0` to turn it off.
+
+`gotham-runner` still works for a runner on another machine, or alongside Gotham. Steps are claimed one at a time, so each runs once.

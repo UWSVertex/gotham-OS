@@ -155,3 +155,45 @@ class VoiceAndHealthTests(TestCase):
         with self.settings(AGENTOS_API_TOKEN="tok"):
             r = self.client.get("/api/health/")
         self.assertEqual(r.json(), {"ok": True})
+
+
+
+class AlfredAssignsTests(TestCase):
+    def setUp(self):
+        from city.models import Agent
+        node = MemoryNode.objects.create(path="Gotham/Agents/Copilot/nightwing/nightwing.agent.md", title="nightwing")
+        Agent.objects.create(name="Nightwing · Copilot", slug="copilot-nightwing", provider="Copilot",
+                             description="Read-only research specialist.", config_path=node.path)
+
+    async def test_tool_call_becomes_an_assign_line(self):
+        seen = {}
+
+        def handler(request):
+            seen["payload"] = json.loads(request.content)
+            return httpx.Response(200, content=ndjson(
+                {"message": {"content": "", "tool_calls": [{"function": {"name": "assign_to_crew",
+                    "arguments": {"request": "Check recently changed files and report"}}}]}, "done": False},
+                {"message": {"content": "Very good, sir."}, "done": True},
+            ))
+        with fake_client(handler):
+            r = await self.async_client.post("/api/llm/chat/", data=json.dumps(
+                {"model": "m", "messages": [{"role": "user", "content": "Have Nightwing check recent changes"}]}),
+                content_type="application/json")
+            lines = await read_stream(r)
+        self.assertEqual(lines[0], {"assign": "Check recently changed files and report"})
+        self.assertEqual(seen["payload"]["tools"][0]["function"]["name"], "assign_to_crew")
+        self.assertIn("Nightwing · Copilot: Read-only research specialist.", seen["payload"]["messages"][0]["content"])
+
+    async def test_no_crew_means_no_tool(self):
+        from city.models import Agent
+        await Agent.objects.all().adelete()
+        seen = {}
+
+        def handler(request):
+            seen["payload"] = json.loads(request.content)
+            return httpx.Response(200, content=ndjson({"message": {"content": "ok"}, "done": True}))
+        with fake_client(handler):
+            r = await self.async_client.post("/api/llm/chat/", data=json.dumps(
+                {"model": "m", "messages": [{"role": "user", "content": "Hi"}]}), content_type="application/json")
+            await read_stream(r)
+        self.assertNotIn("tools", seen["payload"])

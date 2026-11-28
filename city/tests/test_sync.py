@@ -111,6 +111,18 @@ class WorkspaceSyncTests(TestCase):
         self.assertIsNone(link.target)
         self.assertFalse(MemoryNode.objects.filter(path="b.md").exists())
 
+    def test_moving_a_note_keeps_its_links(self):
+        # Write the new copy first, then delete the old one (what a folder move looks like).
+        self.write("a.md", "[[Guide]]")
+        old = self.write("old/Guide.md", "guide")
+        self.sync.full_scan()
+        self.write("new/Guide.md", "guide")
+        self.sync.sync_file(self.root / "new/Guide.md")
+        old.unlink()
+        self.sync.remove_file(old)
+        link = MemoryLink.objects.get(target_ref="Guide")
+        self.assertEqual(link.target.path, "new/Guide.md")
+
     def test_unchanged_file_is_not_rewritten(self):
         path = self.write("a.md", "hello")
         first = self.sync.sync_file(path)

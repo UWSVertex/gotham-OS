@@ -5,6 +5,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from city.districts import ensure_districts
+from city.runner_worker import start_inline_runner
 from city.sync import WorkspaceSync
 from city.watcher import WorkspaceWatcher
 
@@ -26,11 +27,16 @@ class Command(BaseCommand):
 
         watcher = WorkspaceWatcher(root)
         watcher.start()
+        inline = start_inline_runner()
+        if inline is not None:
+            self.stdout.write("Mission runner on: approved crew steps run here (GOTHAM_INLINE_RUNNER=0 turns it off).")
         try:
             while True:
                 time.sleep(1)
         except KeyboardInterrupt:
             pass
         finally:
+            if inline is not None:
+                inline.stop()
             watcher.stop()
             self.stdout.write("Watcher stopped.")

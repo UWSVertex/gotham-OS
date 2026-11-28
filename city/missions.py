@@ -228,7 +228,11 @@ def direct_message(agent: Agent, text: str, history: list[dict] | None = None) -
             who = "User" if turn["role"] == "user" else agent.name.split(" · ")[0]
             turns.append(f"{who}: {turn['content'].strip()}")
     transcript = "\n\n".join(turns)[-MAX_HISTORY_CHARS:]
-    instruction = (f"Conversation so far:\n{transcript}\n\nNew message from the user:\n{text}" if transcript else text)
+    # Say who is speaking inside the message itself, so the agent never mistakes the user for Alfred.
+    header = ("You are talking directly with the user (the person who owns this vault), not with Alfred and not "
+              "as part of a mission. Reply to the user conversationally, in your own voice.")
+    body = f"Conversation so far:\n{transcript}\n\nNew message from the user:\n{text}" if transcript else f"Message from the user:\n{text}"
+    instruction = f"{header}\n\n{body}"
     with transaction.atomic():
         mission = Mission.objects.create(request=text, kind=Mission.Kind.DIRECT, status=Mission.Status.RUNNING)
         MissionStep.objects.create(mission=mission, order=1, agent=agent, instruction=instruction,

@@ -216,14 +216,18 @@ def main(argv: list[str] | None = None) -> int:
 
     from city.watcher import WorkspaceWatcher
 
+    from city.runner_worker import start_inline_runner
+
     watcher = None
     running = None
+    inline = None
     try:
         prepare_storage()
         watcher = WorkspaceWatcher(Path(settings.WORKSPACE_ROOT))
         port = args.port or find_free_port()
         running = start_server(port, host=args.host)
         watcher.start()
+        inline = start_inline_runner()
 
         url = build_url(port, token, host=args.host)
         if args.headless:
@@ -240,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     finally:
+        if inline is not None:
+            inline.stop()
         if watcher is not None and watcher._observer.is_alive():
             watcher.stop()
         if running is not None:

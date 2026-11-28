@@ -34,9 +34,38 @@ ALFRED_PROMPT = (
     "Gotham OS shows the user's memory files as buildings in a 3D map of Gotham City, and AI agents as "
     "beacons that move between them. Keep answers short (a few sentences) unless asked for more, and "
     "address the user as 'sir' only now and then. Use the city summary below when it is relevant. Never "
-    "invent files, agents or events that are not in it. You cannot take actions on the map or run tools "
-    "yet; if asked to, say so plainly."
+    "invent files, agents or events that are not in it."
 )
+
+CHAT_CREW_PROMPT = (
+    "You lead a crew of agents who can read and search the user's vault. When the user asks you to have "
+    "an agent do something, or asks for anything that needs files to be read, searched or checked, call the "
+    "assign_to_crew tool with a clear description of the work; you then plan it and the user approves it "
+    "before anyone starts. If you decide the crew should do it, you MUST call the tool in this reply; never only "
+    "say that you will arrange it. Do not claim you cannot act. Answer ordinary questions yourself.\n\nYour crew:\n{crew}"
+)
+
+ASSIGN_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "assign_to_crew",
+        "description": "Give the crew a mission: work that needs files in the vault to be read, searched or checked by an agent. "
+                       "The user approves the plan before the crew starts.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "request": {"type": "string", "description": "What the crew should do and report back, in plain words, including folders or files to look at."},
+            },
+            "required": ["request"],
+        },
+    },
+}
+
+
+def crew_text() -> str:
+    """Crew agents Alfred can assign (defined in the vault and runnable)."""
+    agents = Agent.objects.exclude(config_path="").filter(provider__iexact="copilot").order_by("name")
+    return "\n".join(f"- {a.name}: {a.description or a.role}" for a in agents)
 
 
 def _client(**kwargs) -> httpx.AsyncClient:
@@ -136,13 +165,23 @@ async def llm_chat(request: HttpRequest):
     except ValueError as exc:
         return _error(str(exc) if str(exc) else "Body must be valid JSON.", 400)
 
+    crew = ""
     if persona:
         summary = await sync_to_async(city_summary)()
-        messages = [{"role": "system", "content": f"{ALFRED_PROMPT}\n\n{summary}"}] + messages
+        crew = await sync_to_async(crew_text)()
+        system = f"{ALFRED_PROMPT}\n\n{summary}"
+        if crew:
+            system += "\n\n" + CHAT_CREW_PROMPT.format(crew=crew)
+        messages = [{"role": "system", "content": system}] + messages
 
     base = _ollama_url()
     # Ask thinking-capable models to answer directly, for a snappier chat.
     payload = {"model": model, "messages": messages, "stream": True, "think": False}
+    if crew:
+        payload["tools"] = [ASSIGN_TOOL]  # Alfred can hand work to the crew
+        payload["options"] = {"temperature": 0.3}  # steadier choices about when to delegate
+
+    last_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
 
     async def stream() -> AsyncIterator[bytes]:
         try:
@@ -167,7 +206,19 @@ async def llm_chat(request: HttpRequest):
                             if data.get("error"):
                                 yield _line({"error": str(data["error"])})
                                 return
-                            delta = (data.get("message") or {}).get("content") or ""
+                            message = data.get("message") or {}
+                            for call in message.get("tool_calls") or []:
+                                fn = (call or {}).get("function") or {}
+                                if fn.get("name") == "assign_to_crew":
+                                    args = fn.get("arguments") or {}
+                                    if isinstance(args, str):
+                                        try:
+                                            args = json.loads(args)
+                                        except ValueError:
+                                            args = {}
+                                    request_text = str(args.get("request") or "").strip() or last_user
+                                    yield _line({"assign": request_text})
+                            delta = message.get("content") or ""
                             if delta:
                                 yield _line({"delta": delta})
                             if data.get("done"):

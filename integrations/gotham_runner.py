@@ -46,6 +46,13 @@ DIRECT_PROMPT = """Message from the user, sent to you through Gotham OS Comms.
 Work inside this folder. Answer the user directly and conversationally; cite file paths when you used files."""
 
 
+def _code_mtime() -> float:
+    try:
+        return os.path.getmtime(os.path.abspath(__file__))
+    except OSError:
+        return 0.0
+
+
 def build_command(step: dict) -> list[str]:
     """The CLI call for one step. Only Copilot is supported for now."""
     provider = (step.get("provider") or "").lower()
@@ -106,8 +113,13 @@ def main(argv: list[str] | None = None) -> int:
     vault = env.get("GOTHAM_VAULT", DEFAULT_VAULT)
     runner = socket.gethostname()
     print(f"Gotham runner on {runner}: waiting for approved mission steps from {base} …", flush=True)
+    started_mtime = _code_mtime()
 
     while True:
+        if not args.once and _code_mtime() != started_mtime:
+            # Gotham was updated: restart with the new code so prompts are never stale.
+            print("Runner code changed: restarting …", flush=True)
+            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), *(argv if argv is not None else sys.argv[1:])])
         try:
             status, data = _request(f"{base}/api/missions/steps/claim/", {"providers": ["Copilot"], "runner": runner}, token)
         except (urllib.error.URLError, OSError):

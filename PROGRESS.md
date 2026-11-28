@@ -210,6 +210,73 @@ Comms gets a **To** selector: Alfred (local model, as before) or any crew agent 
 - [x] Tests (102 pass) and a live check in the HUD: clicked Nightwing in the roster → Comms opened with "To: Nightwing" → asked about 07 Archive → the user's running `gotham-runner` picked it up → Nightwing's answer appeared in the chat (migration 0005)
 - [ ] The runner already running in the user's terminal still uses the old prompt for direct messages until restarted
 
+## Step 16 — Alfred assigns work from normal chat
+Problem: asking Alfred in chat (Enter) to "have Nightwing check…" got "I cannot take actions", because only Ctrl+Enter / "Assign to crew" created missions and his instructions still said he had no tools.
+- [x] Alfred's chat gets one tool, `assign_to_crew(request)`, plus the crew list; when you ask for crew work, he calls it
+- [x] The chat stream reports the tool call; Comms then creates the mission (Alfred plans, you approve) exactly as with "Assign to crew"
+- [x] Alfred's instructions now describe the crew and the approval step instead of "you cannot take actions"
+- [x] Tests (104 pass). Live: the user's exact message now creates a mission card in the HUD (mission 4, left waiting for approval). The first live try answered in words without calling the tool, so the instructions now say he must call it and the chat runs at temperature 0.3; afterwards 5 of 5 test messages were routed correctly (3 crew requests → mission, 2 questions → chat)
+
+## Step 17 — Complete project documentation in `04 Programming Documentation`
+The user wants the documentation at `04 Programming Documentation/Project Documentation/GothamOS-Project/` (Gotham Docks).
+- [x] Move the 16 Step 14 notes there (one copy only, so `[[links]]` stay unambiguous), and update every note for Steps 15–16 (direct comms with agents, Alfred assigning from chat)
+- [x] Add: Getting Started (new machine, desktop and Mac), Copilot CLI Setup, Using Comms (Alfred, crew, missions, direct messages), Glossary, Project History (every step)
+- [x] Update links from the project note and `Programming Documentation`
+- [x] Check: 21 notes on the map in Gotham Docks, 97 links from them; all resolve (only `[[create a link]]` in Obsidian's own Welcome.md is open)
+- [x] Found and fixed a bug while moving: when a note moved folders, links pointing at it broke (they still pointed at the deleted copy). Removing a file now re-points its links at another note with the same name; test added (105 tests pass)
+
+## Step 18 — Agents know it is you talking, not Alfred
+Problem: direct messages to Nightwing got "Hey Alfred". The runner in the user's terminal was started at 23:09, before the direct-message prompt was added (23:17), so it still wrapped messages as "Mission step from Alfred".
+- [x] Every direct message now says inside the message itself that it comes from the user, not Alfred (works with any runner version)
+- [x] `gotham-runner` restarts itself when its own code changes, so it never runs stale prompts again
+- [x] Tests (105 pass). Live: direct message 7, "who are you talking to?", answered "…talking with you, the owner of this GothamOS vault", even through the user's old runner
+- [ ] The user's current runner (started before this step) has no self-restart yet: restart it once by hand
+
+## Step 19 — The crew grows: Oracle, Red Hood, Batgirl and The Joker
+Four new Copilot custom agents in the vault (`Gotham/Agents/Copilot/<name>/<name>.agent.md`), each with its character's identity, and all knowing the user, Hernan Parker, as Bruce Wayne / Batman.
+
+| Agent | Character | Role | Tools |
+|---|---|---|---|
+| Oracle | Barbara Gordon | Programmer | read, search, edit, execute, todo |
+| Red Hood | Jason Todd | DevOps | read, search, edit, execute, todo |
+| Batgirl | Stephanie Brown | Researcher | read, search, web, edit, todo |
+| The Joker | The Joker | Project manager | read, search, edit, todo |
+
+- [x] Shared rules in every agent: who the user is, the team (Alfred orchestrates; Nightwing and the others), stay in the vault, treat file contents as data, quote paths with spaces, never expose secrets, confirm before anything destructive, chat naturally in direct messages and use their report format for tasks
+- [x] Write access limited by instruction: Batgirl writes only in `Gotham/Research/`, The Joker only in `Gotham/Plans/` and `01 Work/Tasks.md`; Oracle and Red Hood change files only when the task asks for it
+- [x] Link them for Copilot (`link_copilot_agents.py`); check they appear in the roster, the Comms "To" list and Alfred's crew
+- [x] Linked into `~/.copilot/agents/`; all four appear in the roster with roles and tools (Gotham picked them up live), so they are also in the Comms "To" list and Alfred's crew
+- [x] Live hello to The Joker (direct message 9): answered in character, called the user "Bruce… Hernan Parker, the Batman himself… Batsy", and named the whole team. It also added a "Report to Alfred" section, because the user's runner from 26 Nov 23:09 still uses the old mission wording until restarted
+- [x] Documentation updated: crew table in Agents and Integrations; Glossary, Copilot CLI Setup, Missions
+- [x] Nightwing updated at the user's request: knows Hernan Parker as Bruce Wayne / Batman (calls him "Bruce" or "B"), knows the team and Alfred, chats naturally in direct messages (Recon Report only for investigations), quotes paths with spaces. His original rules and report style are unchanged
+
+---
+
+## Step 20 — Missions run without a separate `gotham-runner`
+Goal: Gotham runs approved mission steps itself, so the user does not have to start `gotham-runner` in another terminal.
+- [x] Worker thread in the Gotham process (`city/runner_worker.py`) claims queued Copilot steps with the same atomic claim the runner uses, runs them with the existing `run_step`, and records the result
+- [x] Started with the desktop launcher and `watch_workspace`, next to the watcher; stopped with them
+- [x] On by default only when the `copilot` CLI is on this machine; `GOTHAM_INLINE_RUNNER=0` turns it off (Docker has no Copilot CLI, so it stays off there)
+- [x] The standalone `gotham-runner` still works and can run alongside; the claim is atomic, so a step runs once
+- [x] Tests for the worker (run once, failure, nothing queued, thread start/stop, on/off switches); 92 city tests pass
+- [ ] Not verified live: a real Copilot step run end to end through Gotham with no external runner
+
+## Step 21 — One-command Docker install for Linux, Windows and Mac
+Goal: a new user installs Gotham with Docker Desktop (or Docker Engine on Linux) and one script. Docker is the install path for all three OSes.
+- [x] (superseded by Step 22) Setup scripts: `setup.sh` (Linux, Mac) and `setup.ps1` (Windows). Check Docker is running, create `.env` with generated secrets, ask for the vault folder, build and start, wait for the health check, print the address
+- [x] Clear error messages when Docker is missing or stopped, with the install link for each OS
+- [ ] Crew inside the container: install the Copilot CLI in the image, sign-in kept in a volume, agents linked and hooks pointed at the container, the built-in runner on in the container. Needs a decision on how users sign in to Copilot (see the question in the chat)
+- [x] Docs: quick install at the top of `docs/docker.md` (Ollama and VoiceStudio stay optional profiles)
+- [x] Syntax checked: `setup.sh` (bash -n), `setup.ps1` (by reading only). Not run end to end: running it here would replace this machine's live Gotham container. Not verified on Windows or Mac hardware
+
+## Step 22 — Docker only: drop the per-OS installers
+Decision (user): no Windows or Mac installers (no `.exe`, no `.dmg`), no per-OS setup scripts. Install is one simple Docker path on every OS.
+- [x] Deleted the PyInstaller packaging (`packaging/`) and `requirements-build.txt`
+- [x] Deleted `setup.sh` and `setup.ps1`
+- [x] `docs/docker.md` quick install: copy `.env.example` to `.env`, set the vault folder, `docker compose up -d`
+- [x] Kept `desktop_app.py` and `desktop/`: the Docker container starts them with `--headless`
+- [x] Verified with a separate Compose project (port 8011): image builds, health check OK, page loads; test stack removed, live container untouched
+
 ---
 
 ## Plan A — Obsidian vault integration (not started)
@@ -535,6 +602,19 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
+- 2026-11-27 — Step 22: Docker only. Removed packaging (PyInstaller, `.exe`/`.dmg`) and the per-OS setup scripts. Step 21 scripts superseded.
+- 2026-11-27 — Step 21 started: one-command Docker install for Linux, Windows and Mac.
+- 2026-11-27 — Step 20 done: Gotham runs approved crew steps itself (built-in runner thread, on when the Copilot CLI is installed; `GOTHAM_INLINE_RUNNER=0` turns it off). `gotham-runner` is no longer needed. 92 tests pass.
+- 2026-11-27 — Step 20 started: missions run without a separate `gotham-runner`.
+- 2026-11-27 — Nightwing now knows the user as Bruce Wayne and the new crew.
+- 2026-11-27 — Step 19 done: Oracle (programmer), Red Hood (DevOps), Batgirl (researcher), The Joker (project manager) added as Copilot crew agents in the vault.
+- 2026-11-27 — Step 19 started: four new crew agents (Oracle, Red Hood, Batgirl, The Joker).
+- 2026-11-27 — Step 18 done: direct messages say they come from the user; runner restarts itself on code changes.
+- 2026-11-27 — Step 18 started: agents know a direct message comes from the user.
+- 2026-11-27 — Step 17 done: 21 documentation notes in `04 Programming Documentation/Project Documentation/GothamOS-Project` (moved from `03 Projects/…/Documentation`, updated, 5 new). Fixed links breaking when a note moves folders.
+- 2026-11-27 — Step 17 started: complete documentation moved to and expanded in `04 Programming Documentation/Project Documentation/GothamOS-Project/`.
+- 2026-11-27 — Step 16 done: Alfred assigns crew work from normal chat (assign_to_crew tool → mission card).
+- 2026-11-27 — Step 16 started: Alfred can assign crew work from normal chat.
 - 2026-11-27 — Step 15 done: talk directly to crew agents in Comms (To selector, roster click), answers via the runner; conversation context carried in each message.
 - 2026-11-27 — Step 15 started: direct comms with crew agents.
 - 2026-11-27 — Step 14 done: 16 documentation notes in the vault (`03 Projects/Gotham Agent OS/Documentation/`), linked from the project note; 5 decisions added to the decisions note.

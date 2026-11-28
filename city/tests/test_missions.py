@@ -159,6 +159,8 @@ class DirectMessageTests(TestCase):
         step = missions.claim_step(["Copilot"], "desktop")
         self.assertEqual(missions.step_payload(step)["mode"], "direct")
         self.assertIn("Nightwing: Hey there!", step.instruction)   # the conversation so far is included
+        self.assertIn("talking directly with the user", step.instruction)
+        self.assertIn("not with Alfred", step.instruction)
         self.assertIn("What is in 05 Business?", step.instruction)
         missions.record_result(step, ok=True, output="Two notes, both near-empty.")
         mission = Mission.objects.get(pk=m["id"])

@@ -129,7 +129,8 @@ class WorkspaceSync:
         return node
 
     def remove_file(self, abs_path: str | Path) -> bool:
-        """Delete the node for a file. Incoming links from others stay, unresolved."""
+        """Delete the node for a file. Links pointing at it look for another file with the same
+        name (a note that was moved or copied elsewhere); otherwise they stay unresolved."""
         rel_path = self.rel(abs_path)
         if rel_path is None:
             return False
@@ -140,7 +141,16 @@ class WorkspaceSync:
             district_id = node.district_id
             linked = self._linked_district_ids(node)
             agent_configs.unlink_config(rel_path)
+            incoming = list(node.incoming_links.values_list("id", flat=True))
             node.delete()  # outgoing links cascade; incoming links go to target=NULL
+            # A moved note: its new copy may already exist under another folder.
+            for link in MemoryLink.objects.filter(id__in=incoming, target__isnull=True):
+                target = self._resolve_ref(link.target_ref)
+                if target is not None:
+                    link.target = target
+                    link.save(update_fields=["target"])
+                    if target.district_id:
+                        linked.add(target.district_id)
             self._relayout({district_id} | linked)
         events.broadcast(events.FILE_DELETED, {"path": rel_path})
         return True
