@@ -277,6 +277,17 @@ Decision (user): no Windows or Mac installers (no `.exe`, no `.dmg`), no per-OS 
 - [x] Kept `desktop_app.py` and `desktop/`: the Docker container starts them with `--headless`
 - [x] Verified with a separate Compose project (port 8011): image builds, health check OK, page loads; test stack removed, live container untouched
 
+## Step 23 — Pick the vault inside Gotham (one-line Docker install)
+Design: [docs/superpowers/specs/2026-11-30-vault-picker-design.md](docs/superpowers/specs/2026-11-30-vault-picker-design.md) · Plan: [docs/superpowers/plans/2026-11-30-vault-picker.md](docs/superpowers/plans/2026-11-30-vault-picker.md)
+Decision (user): home folder mounted into the container; the vault is chosen with a folder browser in the HUD (no auto-detect, no typed path).
+- [ ] Vault choice saved in the data folder; `current_workspace_root()` used everywhere at run time
+- [ ] Secret key made once and kept in the data folder
+- [ ] Switch the vault while running (watcher, runner, rescan, `graph.sync`)
+- [ ] `/api/vault/` and `/api/vault/browse/` (stay inside the home folder)
+- [ ] "Vault" panel in the HUD drawer; opens on first run
+- [ ] `compose.yaml` mounts home; `docs/docker.md` leads with the one-liner
+- [ ] Verified with a separate Compose project; live container untouched
+
 ---
 
 ## Plan A — Obsidian vault integration (not started)
@@ -602,6 +613,7 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
+- 2026-11-30 — Step 23 started: choose the vault inside Gotham (folder browser, home folder mounted) so Docker install is one line. Design approved; plan written.
 - 2026-11-27 — Step 22: Docker only. Removed packaging (PyInstaller, `.exe`/`.dmg`) and the per-OS setup scripts. Step 21 scripts superseded.
 - 2026-11-27 — Step 21 started: one-command Docker install for Linux, Windows and Mac.
 - 2026-11-27 — Step 20 done: Gotham runs approved crew steps itself (built-in runner thread, on when the Copilot CLI is installed; `GOTHAM_INLINE_RUNNER=0` turns it off). `gotham-runner` is no longer needed. 92 tests pass.
