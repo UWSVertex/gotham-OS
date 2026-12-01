@@ -10,7 +10,6 @@ import random
 from datetime import timedelta
 from pathlib import Path
 
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
@@ -19,6 +18,7 @@ from city.districts import ensure_districts
 from city.models import AgentEvent
 from city.services import register_agent, report
 from city.sync import WorkspaceSync
+from city.vault import current_workspace_root
 
 MARKER = ".gotham-demo"
 
@@ -68,7 +68,7 @@ class Command(BaseCommand):
         parser.add_argument("--vault", type=Path, default=None, help="Folder to fill (default: WORKSPACE_ROOT).")
 
     def handle(self, *args, **options):
-        root = Path(options["vault"] or settings.WORKSPACE_ROOT).resolve()
+        root = Path(options["vault"] or current_workspace_root()).resolve()
         root.mkdir(parents=True, exist_ok=True)
         existing = [p for p in root.iterdir() if p.name != MARKER]
         if existing and not (root / MARKER).exists():

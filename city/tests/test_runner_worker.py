@@ -77,3 +77,9 @@ class InlineRunnerTests(TestCase):
             runner = runner_worker.start_inline_runner()
         start.assert_called_once()
         self.assertIsNotNone(runner)
+
+    @mock.patch("city.runner_worker.shutil.which", return_value="/usr/bin/copilot")
+    def test_inline_runner_uses_given_vault(self, _which):
+        with mock.patch.object(runner_worker.InlineRunner, "start"):
+            runner = runner_worker.start_inline_runner(Path("/tmp/some-vault"))
+        self.assertEqual(runner.vault, Path("/tmp/some-vault"))

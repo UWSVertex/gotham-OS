@@ -17,10 +17,10 @@ import socket
 import threading
 from pathlib import Path
 
-from django.conf import settings
 from django.db import close_old_connections
 
 from . import missions
+from .vault import current_workspace_root
 
 logger = logging.getLogger(__name__)
 
@@ -81,11 +81,12 @@ class InlineRunner:
             self._thread.join(timeout)
 
 
-def start_inline_runner() -> InlineRunner | None:
+def start_inline_runner(vault: Path | None = None) -> InlineRunner | None:
     """Start the worker if it is enabled here; returns None when it is off."""
     if not inline_runner_enabled():
         return None
-    vault = os.environ.get("GOTHAM_VAULT") or settings.WORKSPACE_ROOT
+    if vault is None:
+        vault = os.environ.get("GOTHAM_VAULT") or current_workspace_root()
     runner = InlineRunner(Path(vault))
     runner.start()
     logger.info("Inline runner started: mission steps run in Gotham (vault %s)", vault)

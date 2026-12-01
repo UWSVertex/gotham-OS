@@ -4,7 +4,7 @@
   POST /api/files/?path=notes/a.md   body {"content": "..."} saves the file
 
 Only paths that are tracked in the city graph can be read or written, and the
-resolved file must stay inside WORKSPACE_ROOT (no ../ escapes, no symlink escapes).
+resolved file must stay inside the current vault folder (no ../ escapes, no symlink escapes).
 """
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ import json
 import os
 from pathlib import Path
 
-from django.conf import settings
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -20,6 +19,7 @@ from django.views.decorators.http import require_http_methods
 from .api import _error, _unauthorised
 from .models import MemoryNode
 from .services import normalise_path
+from .vault import current_workspace_root
 from .sync import MAX_PARSE_BYTES, WorkspaceSync
 
 MAX_READ_BYTES = 512 * 1024
@@ -27,7 +27,7 @@ MAX_READ_BYTES = 512 * 1024
 
 def _resolve(rel_path: str) -> tuple[MemoryNode | None, Path | None]:
     """Return (node, absolute path) only when the node exists and the file is inside the root."""
-    root = Path(settings.WORKSPACE_ROOT).resolve()
+    root = current_workspace_root().resolve()
     node = MemoryNode.objects.select_related("district").filter(path=rel_path).first()
     if node is None:
         return None, None
@@ -113,6 +113,6 @@ def _save(request: HttpRequest, node: MemoryNode, target: Path) -> JsonResponse:
     tmp.write_bytes(encoded)
     os.replace(tmp, target)
 
-    root = Path(settings.WORKSPACE_ROOT).resolve()
+    root = current_workspace_root().resolve()
     WorkspaceSync(root).sync_file(target)  # update the graph now, not after the watcher debounce
     return JsonResponse({"saved": True, "path": node.path, "bytes": len(encoded)})

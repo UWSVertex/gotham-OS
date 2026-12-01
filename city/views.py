@@ -6,6 +6,8 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from .vault import current_workspace_root
+
 APP_VERSION = "0.7"
 STATIC_DIR = Path(__file__).resolve().parent / "static" / "city"
 
@@ -26,7 +28,7 @@ def home(request: HttpRequest) -> HttpResponse:
     version = static_version() if not settings.DEBUG else static_version.__wrapped__()
     return render(request, "city/index.html", {
         "ws_path": "/ws/city/",
-        "workspace_name": Path(settings.WORKSPACE_ROOT).name or "workspace",
+        "workspace_name": current_workspace_root().name or "workspace",
         "app_version": APP_VERSION,
         "v": version,
     })

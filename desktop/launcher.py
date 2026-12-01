@@ -102,10 +102,11 @@ def prepare_storage() -> Path:
 
     from city.districts import ensure_districts
     from city.sync import WorkspaceSync
+    from city.vault import current_workspace_root
 
     call_command("migrate", interactive=False, verbosity=0)
     ensure_districts()
-    root = Path(settings.WORKSPACE_ROOT)
+    root = current_workspace_root()
     root.mkdir(parents=True, exist_ok=True)
     counts = WorkspaceSync(root).full_scan()
     log.info("Workspace %s: %d file(s) synced, %d stale removed", root, counts["synced"], counts["removed"])

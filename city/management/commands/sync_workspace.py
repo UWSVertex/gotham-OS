@@ -1,10 +1,10 @@
 from pathlib import Path
 
-from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from city.districts import ensure_districts
 from city.sync import WorkspaceSync
+from city.vault import current_workspace_root
 
 
 class Command(BaseCommand):
@@ -14,8 +14,8 @@ class Command(BaseCommand):
         parser.add_argument(
             "--root",
             type=Path,
-            default=settings.WORKSPACE_ROOT,
-            help="Workspace folder (default: AGENTOS_WORKSPACE or the data dir).",
+            default=None,
+            help="Workspace folder (default: the vault chosen in Gotham, else AGENTOS_WORKSPACE or the data dir).",
         )
         parser.add_argument(
             "--force",
@@ -24,7 +24,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        root: Path = options["root"]
+        root: Path = options["root"] or current_workspace_root()
         if not root.is_dir():
             self.stderr.write(f"Workspace folder does not exist: {root}")
             return

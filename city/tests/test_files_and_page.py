@@ -70,6 +70,23 @@ class FileApiTests(TestCase):
         self.assertEqual(self.client.get("/api/files/", {"path": "system/alfred.md"}).status_code, 401)
 
 
+class SavedVaultFileApiTests(TestCase):
+    def test_files_api_reads_from_saved_vault(self):
+        from city import vault
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            default, chosen = base / "default", base / "chosen"
+            default.mkdir()
+            chosen.mkdir()
+            (chosen / "case.md").write_text("Penguin file")
+            with override_settings(DATA_DIR=base, HOME_ROOT=base, WORKSPACE_ROOT=default):
+                WorkspaceSync(chosen).full_scan()
+                vault.save_vault(chosen)
+                r = self.client.get("/api/files/", {"path": "case.md"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["content"], "Penguin file")
+
+
 class PageTests(TestCase):
     def test_home_page_loads_module_and_importmap(self):
         r = self.client.get("/")
@@ -80,6 +97,16 @@ class PageTests(TestCase):
         self.assertIn("city/app.js", html)
         self.assertIn("city/vendor/three.module.js", html)
         self.assertIn('id="city-ws-path"', html)
+
+    def test_page_shows_saved_vault_name(self):
+        from city import vault
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            (base / "Batcave Vault").mkdir()
+            with override_settings(DATA_DIR=base, HOME_ROOT=base):
+                vault.save_vault(base / "Batcave Vault")
+                html = self.client.get("/").content.decode()
+        self.assertIn("Batcave Vault", html)
 
 
 
