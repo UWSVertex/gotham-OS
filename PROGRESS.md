@@ -280,13 +280,13 @@ Decision (user): no Windows or Mac installers (no `.exe`, no `.dmg`), no per-OS 
 ## Step 23 — Pick the vault inside Gotham (one-line Docker install)
 Design: [docs/superpowers/specs/2026-11-30-vault-picker-design.md](docs/superpowers/specs/2026-11-30-vault-picker-design.md) · Plan: [docs/superpowers/plans/2026-11-30-vault-picker.md](docs/superpowers/plans/2026-11-30-vault-picker.md)
 Decision (user): home folder mounted into the container; the vault is chosen with a folder browser in the HUD (no auto-detect, no typed path).
-- [ ] Vault choice saved in the data folder; `current_workspace_root()` used everywhere at run time
-- [ ] Secret key made once and kept in the data folder
-- [ ] Switch the vault while running (watcher, runner, rescan, `graph.sync`)
-- [ ] `/api/vault/` and `/api/vault/browse/` (stay inside the home folder)
-- [ ] "Vault" panel in the HUD drawer; opens on first run
-- [ ] `compose.yaml` mounts home; `docs/docker.md` leads with the one-liner
-- [ ] Verified with a separate Compose project; live container untouched
+- [x] Vault choice saved in the data folder; `current_workspace_root()` used everywhere at run time
+- [x] Secret key made once and kept in the data folder
+- [x] Switch the vault while running (watcher, runner, rescan, `graph.sync`)
+- [x] `/api/vault/` and `/api/vault/browse/` (stay inside the home folder)
+- [x] "Vault" panel in the HUD drawer; opens on first run
+- [x] `compose.yaml` mounts home; `docs/docker.md` leads with the one-liner
+- [x] Verified with a separate Compose project (port 8011, HOME pointed at a temp folder): health OK, secret key made, folder picked, map rebuilt, choice kept after restart, watcher follows the new vault, `~/../` refused. Test stack removed. Not checked on Windows or Mac
 
 ---
 
@@ -613,6 +613,7 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
+- 2026-11-30 — Step 23 done: vault chosen in Gotham's Vault panel (home folder mounted at `/host-home`), switched live without a restart; secret key made once in `/data`; `.env` optional; docs lead with the one-line install. 142 tests pass. Browser and Docker checks passed; Windows and Mac not checked.
 - 2026-11-30 — Step 23 started: choose the vault inside Gotham (folder browser, home folder mounted) so Docker install is one line. Design approved; plan written.
 - 2026-11-27 — Step 22: Docker only. Removed packaging (PyInstaller, `.exe`/`.dmg`) and the per-OS setup scripts. Step 21 scripts superseded.
 - 2026-11-27 — Step 21 started: one-command Docker install for Linux, Windows and Mac.

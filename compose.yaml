@@ -1,10 +1,11 @@
 # Gotham OS with Docker Compose.
 #
-#   docker compose up -d                      Gotham only (uses Ollama and VoiceStudio on the host)
+#   docker compose up -d --build              Gotham only (uses Ollama and VoiceStudio on the host)
+#                                             then open http://localhost:8000 and choose your vault
 #   docker compose --profile voice up -d      + VoiceStudio in a container (NVIDIA GPU)
 #   docker compose --profile ollama up -d     + Ollama in a container (NVIDIA GPU)
 #
-# Settings come from a .env file next to this one (see .env.example). Full guide: docs/docker.md
+# A .env file next to this one is optional (see .env.example). Full guide: docs/docker.md
 name: gotham
 
 services:
@@ -17,8 +18,9 @@ services:
       - "127.0.0.1:${GOTHAM_PORT:-8000}:8000"
     environment:
       AGENTOS_API_TOKEN: ${GOTHAM_TOKEN:-}
-      AGENTOS_SECRET_KEY: ${GOTHAM_SECRET_KEY:-change-me-in-dot-env}
+      AGENTOS_SECRET_KEY: ${GOTHAM_SECRET_KEY:-}   # empty: Gotham makes one and keeps it in /data
       AGENTOS_ALLOWED_HOSTS: ${GOTHAM_ALLOWED_HOSTS:-}
+      AGENTOS_HOME_ROOT: /host-home           # where the Vault panel lets you browse
       # Ollama: on the host by default; with --profile ollama set OLLAMA_URL=http://ollama:11434 in .env
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       # VoiceStudio: the container below by default; for the desktop app on the host use
@@ -28,7 +30,10 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"   # lets the container reach services on the host (Linux)
     volumes:
-      - ${GOTHAM_VAULT:-./vault}:/vault       # your Obsidian vault (the folder Obsidian Sync keeps up to date)
+      # Your home folder, so you can choose the vault inside Gotham. Gotham can read and write it.
+      - ${HOME:-${USERPROFILE}}:/host-home
+      # The default vault, used until you choose one in Gotham (or set GOTHAM_VAULT in .env)
+      - ${GOTHAM_VAULT:-./vault}:/vault
       - gotham-data:/data                     # Gotham's database and logs: never sync this folder
     restart: unless-stopped
 

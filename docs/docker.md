@@ -5,27 +5,30 @@ Gotham runs as one Docker container. You need Docker and nothing else. The same 
 ## Install
 
 1. Install and start Docker: **Docker Desktop** (Mac, Windows) or **Docker Engine** (Linux).
-2. In the Gotham OS folder, copy the settings file:
+2. Run this one line:
 
    ```bash
-   cp .env.example .env
+   git clone https://github.com/UWSVertex/gotham-OS.git && cd gotham-OS && docker compose up -d --build
    ```
 
-   On Windows PowerShell use `copy .env.example .env`.
+3. Open http://localhost:8000. The **Vault** panel opens: click through your folders to your Obsidian vault and press **Use this vault**. The map fills in right away.
 
-3. Edit `.env` and set two values:
-   - `GOTHAM_VAULT`: the folder of your Obsidian vault.
-   - `GOTHAM_SECRET_KEY`: a long random text. Create one with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
+That's all. No `.env` file is needed. The first build takes a few minutes. After that, `docker compose up -d` starts it in seconds. You can change the vault any time with **Vault** in the Launch menu, and Gotham remembers your choice.
 
-4. Start Gotham:
+### What Gotham can see
 
-   ```bash
-   docker compose up -d --build
-   ```
+To let you choose the vault, Docker gives Gotham your home folder (it appears inside the container as `/host-home`). Gotham can read and write files there. It only lists folders in the Vault panel and only changes files in the vault you choose, but if you'd rather not share your whole home folder, remove the `/host-home` line from `compose.yaml` and set `GOTHAM_VAULT` in `.env` instead (see below).
 
-5. Open http://localhost:8000 in your browser.
+On Linux, files are written as user id 1000. If your own user id is different (check with `id -u`), add `user: "<your id>:<your group id>"` under `gotham:` in `compose.yaml`, or saving notes into the vault will fail.
 
-The first build takes a few minutes. After that, `docker compose up -d` starts it in seconds.
+### Optional settings (`.env`)
+
+Copy `.env.example` to `.env` (PowerShell: `copy .env.example .env`) only if you want to change one of these:
+
+- `GOTHAM_VAULT`: a fixed default vault folder, used until you choose another one in Gotham.
+- `GOTHAM_SECRET_KEY`: leave empty and Gotham makes one on first start and keeps it.
+- `GOTHAM_TOKEN` and `GOTHAM_ALLOWED_HOSTS`: for opening Gotham from another device (see Safety notes).
+- `OLLAMA_URL`, `VOICESTUDIO_URL`, `VOICESTUDIO_API_KEY`: see below.
 
 ## Everyday commands
 
