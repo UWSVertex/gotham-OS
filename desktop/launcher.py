@@ -69,7 +69,6 @@ def configure_environment(
     if workspace:
         os.environ["AGENTOS_WORKSPACE"] = str(workspace)
     os.environ.setdefault("AGENTOS_DEBUG", "0")
-    os.environ.setdefault("AGENTOS_SECRET_KEY", secrets.token_urlsafe(48))
     if keep_token:
         token = os.environ.get("AGENTOS_API_TOKEN", "")
     else:
@@ -215,20 +214,17 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(Path(settings.DATA_DIR), console=args.headless)
     log.info("Starting Gotham Agent OS. Data folder: %s", settings.DATA_DIR)
 
-    from city.watcher import WorkspaceWatcher
+    from city.workspace_runtime import WorkspaceRuntime, set_runtime
 
-    from city.runner_worker import start_inline_runner
-
-    watcher = None
+    runtime = None
     running = None
-    inline = None
     try:
         prepare_storage()
-        watcher = WorkspaceWatcher(Path(settings.WORKSPACE_ROOT))
         port = args.port or find_free_port()
         running = start_server(port, host=args.host)
-        watcher.start()
-        inline = start_inline_runner()
+        runtime = WorkspaceRuntime()
+        runtime.start()  # file watcher and mission runner on the current vault
+        set_runtime(runtime)
 
         url = build_url(port, token, host=args.host)
         if args.headless:
@@ -245,10 +241,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     finally:
-        if inline is not None:
-            inline.stop()
-        if watcher is not None and watcher._observer.is_alive():
-            watcher.stop()
+        if runtime is not None:
+            set_runtime(None)
+            runtime.stop()
         if running is not None:
             running.stop()
         log.info("Gotham Agent OS stopped.")

@@ -8,6 +8,8 @@ from pathlib import Path
 
 from platformdirs import user_data_dir
 
+from agentos.secret import load_or_create_secret_key
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DATA_DIR = Path(
@@ -16,10 +18,8 @@ DATA_DIR = Path(
 )
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-# Local-only development defaults. Set these via environment in any shared setup.
-SECRET_KEY = os.environ.get(
-    "AGENTOS_SECRET_KEY", "dev-only-insecure-key-change-me"
-)
+# Set AGENTOS_SECRET_KEY to choose the key; otherwise one is made once and kept in DATA_DIR.
+SECRET_KEY = os.environ.get("AGENTOS_SECRET_KEY") or load_or_create_secret_key(DATA_DIR)
 DEBUG = os.environ.get("AGENTOS_DEBUG", "1") == "1"
 # Add LAN or Tailscale names with AGENTOS_ALLOWED_HOSTS="gotham.local,100.64.0.5" (comma separated).
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + [

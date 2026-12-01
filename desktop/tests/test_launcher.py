@@ -34,6 +34,12 @@ class LauncherTests(SimpleTestCase):
             self.assertEqual(os.environ["AGENTOS_API_TOKEN"], second)
             self.assertEqual(os.environ["AGENTOS_DEBUG"], os.environ.get("AGENTOS_DEBUG", "0"))
 
+    def test_configure_environment_leaves_secret_key_unset(self):
+        env = {k: v for k, v in os.environ.items() if k != "AGENTOS_SECRET_KEY"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            launcher.configure_environment()
+            self.assertNotIn("AGENTOS_SECRET_KEY", os.environ)
+
     def test_server_starts_serves_the_page_and_stops(self):
         port = launcher.find_free_port()
         running = launcher.start_server(port)
