@@ -103,6 +103,10 @@ WORKSPACE_ROOT = Path(
 )
 WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
 
+# The folder the vault can be picked from in the HUD (city/vault.py). Docker mounts the
+# user's home folder at /host-home and sets AGENTOS_HOME_ROOT to it.
+HOME_ROOT = Path(os.environ.get("AGENTOS_HOME_ROOT") or Path.home())
+
 # Optional bearer token for the /api/ endpoints. Leave empty for local-only use.
 AGENTOS_API_TOKEN = os.environ.get("AGENTOS_API_TOKEN", "")
 
