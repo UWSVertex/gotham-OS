@@ -81,9 +81,11 @@ def from_display(text: str) -> Path:
     home = _home()
     target = (home / text[2:]).resolve() if text != "~" else home
     try:
-        target.relative_to(home)
+        rel = target.relative_to(home)
     except ValueError:
         raise VaultPathError("That folder is outside your home folder.") from None
+    if any(part.startswith(".") for part in rel.parts):
+        raise VaultPathError("Hidden folders cannot be used.")
     return target
 
 

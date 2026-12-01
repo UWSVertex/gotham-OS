@@ -65,6 +65,12 @@ class VaultChoiceTests(SimpleTestCase):
             with self.subTest(bad=bad), self.assertRaises(vault.VaultPathError):
                 vault.from_display(bad)
 
+    def test_from_display_rejects_hidden_folders(self):
+        (self.home / ".config" / "gh").mkdir(parents=True)
+        for bad in ("~/.config", "~/.config/gh"):
+            with self.subTest(bad=bad), self.assertRaises(vault.VaultPathError):
+                vault.from_display(bad)
+
     def test_list_folders(self):
         (self.home / "B").mkdir()
         (self.home / "a" / ".obsidian").mkdir(parents=True)

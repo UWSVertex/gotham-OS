@@ -95,6 +95,35 @@ class VaultApiTests(TestCase):
                 self.assertEqual(self.post(bad).status_code, 400)
         self.assertIsNone(vault.saved_vault())
 
+    def test_pick_home_itself_or_hidden_is_400(self):
+        (self.home / ".config").mkdir()
+        for bad in ("~", "~/.config"):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.post(bad).status_code, 400)
+        self.assertIsNone(vault.saved_vault())
+
+    def test_pick_needs_json_content_type(self):
+        r = self.client.post("/api/vault/", json.dumps({"path": "~/Docs/V"}), content_type="text/plain")
+        self.assertEqual(r.status_code, 415)
+        self.assertIsNone(vault.saved_vault())
+
+    def test_file_save_needs_json_content_type(self):
+        from city.sync import WorkspaceSync
+
+        WorkspaceSync(self.default).full_scan()
+        r = self.client.post("/api/files/?path=old.md", json.dumps({"content": "hacked"}), content_type="text/plain")
+        self.assertEqual(r.status_code, 415)
+        self.assertEqual((self.default / "old.md").read_text(), "Old default note")
+
+    def test_pick_refused_while_a_crew_step_runs(self):
+        from city.models import Mission, MissionStep
+
+        mission = Mission.objects.create(request="look", kind=Mission.Kind.MISSION, status=Mission.Status.RUNNING)
+        MissionStep.objects.create(mission=mission, order=1, instruction="x", status=MissionStep.Status.RUNNING)
+        r = self.post("~/Docs/V")
+        self.assertEqual(r.status_code, 409)
+        self.assertIsNone(vault.saved_vault())
+
     def test_saved_but_deleted_folder_is_reported_missing(self):
         gone = self.home / "Gone"
         gone.mkdir()

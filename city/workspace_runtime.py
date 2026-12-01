@@ -59,9 +59,13 @@ class WorkspaceRuntime:
 
     def start(self) -> None:
         root = current_workspace_root()
-        watcher = self._watcher_factory(root)
-        watcher.start()
-        self._watcher = watcher  # only once started, so stop() never joins an unstarted thread
+        try:
+            watcher = self._watcher_factory(root)
+            watcher.start()
+            self._watcher = watcher  # only once started, so stop() never joins an unstarted thread
+        except Exception:
+            # e.g. the inotify watch limit on a very large folder: the map still works, only live updates stop
+            log.exception("Could not watch %s for changes; live updates are off", root)
         self._runner = self._runner_factory(root)  # starts itself; None when it is off
 
     def stop(self) -> None:

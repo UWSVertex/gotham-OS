@@ -51,6 +51,14 @@ def _body(request: HttpRequest) -> dict:
     return data
 
 
+def _not_json(request: HttpRequest) -> JsonResponse | None:
+    """POSTs that change files must say they are JSON. A plain cross-site form or no-cors fetch
+    cannot set this header without a CORS preflight, which Gotham never allows."""
+    if request.content_type != "application/json":
+        return JsonResponse({"error": "Send the body as application/json."}, status=415)
+    return None
+
+
 def _error(message: str, status: int) -> JsonResponse:
     return JsonResponse({"error": message}, status=status)
 

@@ -16,7 +16,7 @@ from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from .api import _error, _unauthorised
+from .api import _error, _not_json, _unauthorised
 from .models import MemoryNode
 from .services import normalise_path
 from .vault import current_workspace_root
@@ -70,6 +70,8 @@ def file_view(request: HttpRequest) -> JsonResponse:
         return _error(f"No tracked file at '{rel_path}'.", 404)
 
     if request.method == "POST":
+        if (bad := _not_json(request)) is not None:
+            return bad
         return _save(request, node, target)
 
     if not target.is_file():

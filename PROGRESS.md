@@ -613,7 +613,7 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
-- 2026-11-30 — Step 23 done: vault chosen in Gotham's Vault panel (home folder mounted at `/host-home`), switched live without a restart; secret key made once in `/data`; `.env` optional; docs lead with the one-line install. 142 tests pass. Browser and Docker checks passed; Windows and Mac not checked.
+- 2026-11-30 — Step 23 done: vault chosen in Gotham's Vault panel (home folder mounted at `/host-home`), switched live without a restart; secret key made once in `/data`; `.env` optional; docs lead with the one-line install. Review fixes: hidden folders and the whole home folder refused, file-changing POSTs must be JSON (blocks cross-site requests), no switch while a crew step runs, runner restarts even if the watcher cannot start. 148 tests pass. Browser and Docker checks passed; Windows and Mac not checked.
 - 2026-11-30 — Step 23 started: choose the vault inside Gotham (folder browser, home folder mounted) so Docker install is one line. Design approved; plan written.
 - 2026-11-27 — Step 22: Docker only. Removed packaging (PyInstaller, `.exe`/`.dmg`) and the per-OS setup scripts. Step 21 scripts superseded.
 - 2026-11-27 — Step 21 started: one-command Docker install for Linux, Windows and Mac.

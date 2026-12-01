@@ -102,6 +102,23 @@ class RuntimeTests(TestCase):
         rt.switch(self.b)
         rt.stop()
 
+    def test_watcher_failure_still_starts_runner_and_returns_counts(self):
+        def broken_watcher(root):
+            w = FakeWatcher(root)
+            if Path(root) == self.b:
+                def boom():
+                    raise OSError("inotify watch limit reached")
+                w.start = boom
+            return w
+
+        rt = WorkspaceRuntime(watcher_factory=broken_watcher, runner_factory=lambda root: FakeRunner(root))
+        rt.start()
+        counts = rt.switch(self.b)
+        self.assertEqual(counts["synced"], 1)
+        self.assertIsNotNone(rt._runner)
+        self.assertEqual(rt._runner.root, self.b)
+        rt.stop()
+
     def test_switch_vault_without_runtime(self):
         workspace_runtime.set_runtime(None)
         counts = workspace_runtime.switch_vault(self.b)

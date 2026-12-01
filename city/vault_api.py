@@ -14,7 +14,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
 
 from . import services, vault
-from .api import _body, _error, _unauthorised
+from .api import _body, _error, _not_json, _unauthorised
+from .models import MissionStep
 from .workspace_runtime import switch_vault
 
 
@@ -47,6 +48,8 @@ def vault_view(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
         return JsonResponse(_state())
 
+    if (bad := _not_json(request)) is not None:
+        return bad
     try:
         raw = _body(request).get("path")
     except services.TelemetryError as exc:
@@ -60,8 +63,12 @@ def vault_view(request: HttpRequest) -> JsonResponse:
             target = vault.from_display(raw)
         except vault.VaultPathError as exc:
             return _error(str(exc), 400)
+        if target == vault.from_display("~"):
+            return _error("Choose a folder inside your home folder, not the whole home folder.", 400)
         if not target.is_dir():
             return _error("That is not a folder.", 400)
+    if MissionStep.objects.filter(status=MissionStep.Status.RUNNING).exists():
+        return _error("A crew step is running in the current vault. Try again when it has finished.", 409)
     scan = switch_vault(target)
     return JsonResponse({**_state(), "scan": scan})
 
