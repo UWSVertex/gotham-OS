@@ -9,6 +9,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { buildGotham, LAND_Y } from "city/map"; // versioned in the page's import map
 import { createHud } from "city/hud";
 import { initComms } from "city/comms";
+import { createVaultPanel } from "city/vault";
 
 const WS_PATH = JSON.parse(document.getElementById("city-ws-path").textContent);
 
@@ -808,6 +809,7 @@ function openDrawer(panel) {
   state.drawerPanel = panel;
   drawer.hidden = false;
   if (panel === "comms") comms?.focus();
+  if (panel === "vault") vaultPanel?.refresh();
   drawer.querySelectorAll(".panel").forEach((p) => { p.hidden = p.dataset.panel !== panel; });
   drawer.querySelectorAll(".drawer-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.panel === panel)));
   document.querySelectorAll(".nav-item[data-drawer]").forEach((b) => b.classList.toggle("is-active", b.dataset.drawer === panel));
@@ -1180,11 +1182,14 @@ const hud = createHud({
 
 // ---------- boot -------------------------------------------------------------------------
 
+const vaultPanel = createVaultPanel({ api, openPanel: openDrawer, onLog: logEvent });
+
 (async function boot() {
   connectSocket();
   try {
     loadSnapshot(await api("/api/graph/"));
     hud.setApi(true);
+    vaultPanel.openIfNotChosen();
   } catch (err) {
     hud.setApi(false);
     logEvent(`<b>Could not load the city</b> ${esc(err.message)}`);

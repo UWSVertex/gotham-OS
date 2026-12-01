@@ -20,7 +20,8 @@
       "city/controls": "{% static 'city/vendor/controls/OrbitControls.js' %}",
       "city/map": "{% static 'city/map.js' %}?v={{ v }}",
       "city/hud": "{% static 'city/hud.js' %}?v={{ v }}",
-      "city/comms": "{% static 'city/comms.js' %}?v={{ v }}"
+      "city/comms": "{% static 'city/comms.js' %}?v={{ v }}",
+      "city/vault": "{% static 'city/vault.js' %}?v={{ v }}"
     }
   }
   </script>
@@ -46,6 +47,7 @@
       <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12 17h7"/></symbol>
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7-7-1Z"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2.5h9v9.5h-17Z"/></symbol>
       <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6Z"/></symbol>
       <!-- Low-poly bat emblem -->
       <symbol id="bat" viewBox="0 0 200 80"><path d="M100 22 L105 6 L109 21 L128 17 L150 3 L146 21 L164 30 L184 32 L200 20 L194 44 L164 54 L140 57 L128 72 L114 62 L100 80 L86 62 L72 72 L60 57 L36 54 L6 44 L0 20 L16 32 L36 30 L54 21 L50 3 L72 17 L91 21 L95 6 Z"/></symbol>
@@ -115,7 +117,7 @@
         <header class="screen-h">
           <div class="screen-title">
             <i class="rec" aria-hidden="true"></i>
-            <span>Live surveillance · Gotham — {{ workspace_name }}</span>
+            <span>Live surveillance · Gotham — <span id="workspace-name">{{ workspace_name }}</span></span>
             <span class="conn"><i id="conn-dot"></i><span id="conn-text">connecting</span></span>
           </div>
           <div class="screen-tools">
@@ -165,6 +167,7 @@
                 <button data-panel="comms">Comms</button>
                 <button data-panel="recent">Recent files</button>
                 <button data-panel="inspector">Inspector</button>
+                <button data-panel="vault">Vault</button>
               </div>
               <button class="tool-btn icon" id="drawer-close" aria-label="Close panel"><svg class="ico"><use href="#i-close"/></svg></button>
             </div>
@@ -190,6 +193,16 @@
                   <span class="comms-meta" id="comms-meta"></span>
                 </div>
               </form>
+            </section>
+            <section class="panel vault" data-panel="vault" id="vault-panel">
+              <div class="vault-current" id="vault-current">—</div>
+              <nav class="vault-crumbs" id="vault-crumbs" aria-label="Folder path"></nav>
+              <ul class="list vault-list" id="vault-list" aria-label="Folders"></ul>
+              <div class="vault-actions">
+                <button class="btn primary" id="vault-use" type="button">Use this folder</button>
+                <button class="btn ghost" id="vault-default" type="button">Use default vault</button>
+              </div>
+              <div class="insp-msg" id="vault-msg" role="status"></div>
             </section>
             <section class="panel" data-panel="recent"><ul class="list" id="recent-list"></ul></section>
             <section class="panel" data-panel="inspector">
@@ -242,6 +255,7 @@
           <button class="nav-item" data-action="palette"><svg class="ico"><use href="#i-command"/></svg><span>Command palette</span></button>
           <button class="nav-item" data-action="explore"><svg class="ico"><use href="#i-spark"/></svg><span>Explore tour</span></button>
           <button class="nav-item" data-drawer="agents"><svg class="ico"><use href="#i-agents"/></svg><span>Agents</span></button>
+          <button class="nav-item" data-drawer="vault"><svg class="ico"><use href="#i-folder"/></svg><span>Vault</span></button>
           <button class="nav-item" data-drawer="telemetry"><svg class="ico"><use href="#i-terminal"/></svg><span>Terminal</span></button>
         </nav>
       </div></section>

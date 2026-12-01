@@ -530,3 +530,20 @@ input::placeholder { color: var(--faint); }
 .msg.agent .who { color: var(--agent-color, var(--cyan)); }
 .msg.agent.streaming::after { content: "▍"; color: var(--agent-color, var(--cyan)); animation: blink 1s steps(2) infinite; }
 .msg .wait { display: block; margin-top: 6px; font: 11px/1.4 var(--mono); color: var(--faint); }
+
+/* ---------- Vault panel ---------- */
+.panel.vault { display: flex; flex-direction: column; gap: 10px; }
+.panel.vault[hidden] { display: none; }
+.vault-current { font: 12px/1.5 var(--mono); color: var(--muted); }
+.vault-current b { color: var(--cyan-hi); font-weight: 400; }
+.vault-warn { color: #ff8a5c; margin-top: 4px; }
+.vault-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font: 12px var(--mono); color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.vault-crumbs button { background: none; border: 0; color: var(--cyan-hi); cursor: pointer; font: inherit; padding: 2px 3px; }
+.vault-crumbs button:hover { text-decoration: underline; }
+.vault-list { flex: 1; min-height: 120px; overflow-y: auto; align-content: start; }
+.vault-list li { font: 12.5px var(--mono); }
+.vault-list li .vault-name { flex: 1; }
+.vault-list li.empty { color: var(--muted); cursor: default; }
+.vault-tag { font: 700 10px/1 var(--hud); letter-spacing: 0.14em; text-transform: uppercase; color: #001018; background: var(--cyan); padding: 3px 6px; }
+.vault-actions { display: flex; gap: 8px; }
+#vault-msg.is-error { color: #ff8a5c; }
