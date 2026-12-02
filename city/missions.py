@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 
 import httpx
@@ -128,6 +129,8 @@ def step_payload(step: MissionStep) -> dict:
         "output": step.output,
         "error": step.error,
         "runner": step.runner,
+        "requested_folders": step.requested_folders,
+        "granted_folders": step.granted_folders,
         "started_at": step.started_at.isoformat() if step.started_at else None,
         "finished_at": step.finished_at.isoformat() if step.finished_at else None,
     }
@@ -258,9 +261,9 @@ def cancel(mission: Mission) -> Mission:
     if mission.status in (Mission.Status.DONE, Mission.Status.FAILED, Mission.Status.CANCELLED):
         return mission
     with transaction.atomic():
-        mission.steps.filter(status__in=[MissionStep.Status.PENDING, MissionStep.Status.QUEUED]).update(
-            status=MissionStep.Status.CANCELLED
-        )
+        mission.steps.filter(
+            status__in=[MissionStep.Status.PENDING, MissionStep.Status.QUEUED, MissionStep.Status.BLOCKED]
+        ).update(status=MissionStep.Status.CANCELLED)
         mission.status = Mission.Status.CANCELLED
         mission.save(update_fields=["status", "updated_at"])
     _broadcast(mission)
@@ -303,7 +306,9 @@ def record_result(step: MissionStep, ok: bool, output: str, error: str = "") -> 
     step.save(update_fields=["status", "output", "error", "finished_at"])
     mission = step.mission
     _broadcast(mission)
-    open_steps = mission.steps.filter(status__in=[MissionStep.Status.QUEUED, MissionStep.Status.RUNNING]).exists()
+    open_steps = mission.steps.filter(
+        status__in=[MissionStep.Status.QUEUED, MissionStep.Status.RUNNING, MissionStep.Status.BLOCKED]
+    ).exists()
     if not open_steps and mission.status == Mission.Status.RUNNING:
         if mission.kind == Mission.Kind.DIRECT:
             # A direct message: the agent's answer goes straight back to you.
@@ -315,6 +320,87 @@ def record_result(step: MissionStep, ok: bool, output: str, error: str = "") -> 
         else:
             summarise(mission)
     return mission
+
+
+# ---------- folder access: an agent asks for a folder outside the vault -------------------
+
+ACCESS_RE = re.compile(
+    r"needs? (?:interactive )?approval|needed (?:interactive )?approval|interactive approval"
+    r"|outside (?:the|this|your) (?:working directory|vault|Gotham vault|folder)"
+    r"|permission denied|access denied|not allowed to (?:read|access|open)|was refused|were refused|refused",
+    re.IGNORECASE,
+)
+PATH_RE = re.compile(r"(?<![\w.~-])(/[^\s`'\"<>()\[\]{},;]+)")
+MAX_REQUESTS = 3
+
+
+def access_requests(text: str, vault: str | Path) -> list[str]:
+    """Folders outside the vault that an agent says it was refused, found in its output.
+
+    Only when the output reads like a refusal. A folder is offered only if it exists, lies
+    outside the vault, and is neither the home folder nor the root of the disk.
+    """
+    if not text or not ACCESS_RE.search(text):
+        return []
+    vault_root = Path(vault).resolve()
+    home = Path.home().resolve()
+    found: list[str] = []
+    for match in PATH_RE.finditer(text):
+        try:
+            path = Path(match.group(1).rstrip(".:")).resolve()
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if not path.exists():
+            continue
+        folder = path if path.is_dir() else path.parent
+        if folder in (Path("/"), home) or folder.is_relative_to(vault_root):
+            continue
+        if str(folder) not in found:
+            found.append(str(folder))
+        if len(found) >= MAX_REQUESTS:
+            break
+    return found
+
+
+def finish_step(step: MissionStep, ok: bool, output: str, error: str, vault: str | Path) -> MissionStep | Mission:
+    """Record a runner's result. If the agent was refused a folder, the step waits for your OK."""
+    requested = access_requests(f"{output}\n{error}", vault)
+    if not requested:
+        return record_result(step, ok, output, error)
+    new = [f for f in requested if f not in step.granted_folders]
+    if not new:
+        # Already approved, and still refused: do not ask again.
+        return record_result(step, False, output, f"Access to {', '.join(requested)} was approved, but the agent was still refused.")
+    step.status = MissionStep.Status.BLOCKED
+    step.output = output[:20000]
+    step.error = ""
+    step.requested_folders = requested
+    step.save(update_fields=["status", "output", "error", "requested_folders"])
+    _broadcast(step.mission)
+    return step
+
+
+def grant_access(step: MissionStep, folders: list[str]) -> MissionStep:
+    """Approve folders the agent asked for. The step runs again, with those folders added."""
+    if step.status != MissionStep.Status.BLOCKED:
+        raise ValueError("This step is not waiting for folder access.")
+    wanted = [f for f in folders if f in step.requested_folders]
+    if not wanted:
+        raise ValueError("Choose a folder the agent asked for.")
+    with transaction.atomic():
+        step.granted_folders = sorted(set(step.granted_folders) | set(wanted))
+        step.status = MissionStep.Status.QUEUED
+        step.error = ""
+        step.save(update_fields=["status", "granted_folders", "error"])
+    _broadcast(step.mission)
+    return step
+
+
+def deny_access(step: MissionStep) -> Mission:
+    """Refuse the folder access: the step fails and the mission carries on without it."""
+    if step.status != MissionStep.Status.BLOCKED:
+        raise ValueError("This step is not waiting for folder access.")
+    return record_result(step, False, step.output, f"Access to {', '.join(step.requested_folders)} was not allowed.")
 
 
 def summarise(mission: Mission) -> Mission:

@@ -56,7 +56,7 @@ class InlineRunner:
         payload = missions.step_payload(step)
         logger.info("Inline runner: step %s (%s)", step.id, payload["agent_name"])
         ok, output, error = run_step(payload, str(self.vault), dict(os.environ))
-        missions.record_result(step, ok, output, error)
+        missions.finish_step(step, ok, output, error, self.vault)
         return True
 
     def _loop(self) -> None:

@@ -21,6 +21,7 @@ urlpatterns = [
     path("api/missions/<int:pk>/cancel/", missions_api.mission_cancel, name="api-mission-cancel"),
     path("api/missions/steps/claim/", missions_api.step_claim, name="api-step-claim"),
     path("api/missions/steps/<int:pk>/result/", missions_api.step_result, name="api-step-result"),
+    path("api/missions/steps/<int:pk>/access/", missions_api.step_access, name="api-step-access"),
     path("api/agents/", api.agents, name="api-agents"),
     path("api/agents/<slug:slug>/report/", api.agent_report, name="api-agent-report"),
     path("api/agents/<slug:slug>/events/", api.agent_events, name="api-agent-events"),

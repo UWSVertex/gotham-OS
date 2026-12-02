@@ -137,8 +137,39 @@ def step_result(request: HttpRequest, pk: int) -> JsonResponse:
         data = _json(request)
     except ValueError as exc:
         return _error(str(exc), 400)
-    mission = missions.record_result(
-        step, ok=bool(data.get("ok")), output=str(data.get("output") or ""), error=str(data.get("error") or "")
+    from .vault import current_workspace_root
+
+    result = missions.finish_step(
+        step, ok=bool(data.get("ok")), output=str(data.get("output") or ""), error=str(data.get("error") or ""),
+        vault=current_workspace_root(),
     )
+    mission = result if isinstance(result, Mission) else result.mission
+    mission.refresh_from_db()
+    return JsonResponse({"mission": missions.mission_payload(mission)})
+
+
+@csrf_exempt
+@require_POST
+def step_access(request: HttpRequest, pk: int) -> JsonResponse:
+    """Your answer when a step asks for a folder outside the vault: allow the folders, or deny."""
+    denied = _unauthorised(request)
+    if denied:
+        return denied
+    step = get_object_or_404(MissionStep.objects.select_related("mission", "agent"), pk=pk)
+    try:
+        data = _json(request)
+    except ValueError as exc:
+        return _error(str(exc), 400)
+    try:
+        if data.get("allow"):
+            folders = data.get("folders") or []
+            if not isinstance(folders, list) or not all(isinstance(f, str) for f in folders):
+                return _error("folders must be a list of folder paths.", 400)
+            missions.grant_access(step, folders)
+            mission = step.mission
+        else:
+            mission = missions.deny_access(step)
+    except ValueError as exc:
+        return _error(str(exc), 409)
     mission.refresh_from_db()
     return JsonResponse({"mission": missions.mission_payload(mission)})

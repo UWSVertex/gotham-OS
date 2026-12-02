@@ -241,6 +241,7 @@ class MissionStep(models.Model):
         PENDING = "pending", "Pending approval"
         QUEUED = "queued", "Queued"
         RUNNING = "running", "Running"
+        BLOCKED = "blocked", "Needs folder access"
         DONE = "done", "Done"
         FAILED = "failed", "Failed"
         CANCELLED = "cancelled", "Cancelled"
@@ -255,6 +256,10 @@ class MissionStep(models.Model):
     runner = models.CharField(max_length=120, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # Folders outside the vault the agent was refused, waiting for your OK.
+    requested_folders = models.JSONField(default=list, blank=True)
+    # Folders you approved for this step only; passed to the CLI as --add-dir.
+    granted_folders = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["mission", "order"]

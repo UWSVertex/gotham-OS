@@ -202,6 +202,14 @@ export function initComms({ token, onLog, onSignal }) {
     reporting: "Alfred is writing", done: "done", failed: "failed", cancelled: "cancelled",
   };
 
+  // The prompt for a step that was refused a folder outside the vault: allow it for this step, or deny.
+  function accessPrompt(st) {
+    const who = esc(st.agent_name.split(" · ")[0]);
+    const folders = (st.requested_folders || []).map((f) =>
+      `<div class="folder"><code>${esc(f)}</code><button class="btn primary" data-allow="${st.id}" data-folder="${esc(f)}">Allow this folder</button></div>`).join("");
+    return `<div class="access"><span class="note">${who} needs access to a folder outside the vault. Allowing it lets ${who} read it for this step only.</span>${folders}<button class="btn ghost" data-deny="${st.id}">Deny</button></div>`;
+  }
+
   function renderMission(m) {
     log.querySelector(".comms-empty")?.remove();
     let card = missionCards.get(m.id);
@@ -217,6 +225,7 @@ export function initComms({ token, onLog, onSignal }) {
         <b>${esc(st.agent_name)}</b>
         <span class="note">${st.runner ? esc(st.runner) : ""}</span>
         <span class="instr">${esc(st.instruction)}</span>
+        ${st.status === "blocked" ? accessPrompt(st) : ""}
         ${st.output || st.error ? `<details><summary>${st.error ? "error" : "report from " + esc(st.agent_name.split(" · ")[0])}</summary><pre>${esc(st.output || st.error)}</pre></details>` : ""}
       </li>`).join("");
     const awaiting = m.status === "awaiting_approval";
@@ -246,11 +255,32 @@ export function initComms({ token, onLog, onSignal }) {
       addMessage("error", `Could not ${action} mission ${id}: ${err.message}`);
     }
   }
+  // Your answer to "may the agent read this folder?": allow it for this step only, or deny.
+  async function stepAccess(stepId, allow, folder) {
+    try {
+      const body = allow ? { allow: true, folders: [folder] } : { allow: false };
+      const res = await fetch(`/api/missions/steps/${stepId}/access/`, {
+        method: "POST",
+        headers: headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (data.mission.kind !== "direct" || missionCards.has(data.mission.id)) renderMission(data.mission);
+      onLog?.(`<b>Access</b> ${allow ? `allowed ${esc(folder)} for one step` : "denied"}`);
+    } catch (err) {
+      addMessage("error", `Could not answer the access request: ${err.message}`);
+    }
+  }
   log.addEventListener("click", (e) => {
     const approve = e.target.closest("[data-approve]");
     const cancelBtn = e.target.closest("[data-cancel]");
+    const allowBtn = e.target.closest("[data-allow]");
+    const denyBtn = e.target.closest("[data-deny]");
     if (approve) { approve.disabled = true; missionAction(approve.dataset.approve, "approve"); }
     if (cancelBtn) missionAction(cancelBtn.dataset.cancel, "cancel");
+    if (allowBtn) { allowBtn.disabled = true; stepAccess(allowBtn.dataset.allow, true, allowBtn.dataset.folder); }
+    if (denyBtn) { denyBtn.disabled = true; stepAccess(denyBtn.dataset.deny, false); }
   });
 
   async function sendMission(text, { echo = true } = {}) {
@@ -369,6 +399,11 @@ export function initComms({ token, onLog, onSignal }) {
     const wait = bubble.querySelector(".wait");
     const step = (m.steps || [])[0];
     if (step?.status === "running" && wait) wait.textContent = `Working on it (runner: ${step.runner})…`;
+    bubble.querySelector(".access")?.remove();
+    if (step?.status === "blocked") {
+      if (wait) wait.textContent = "Waiting for your OK on folder access…";
+      bubble.insertAdjacentHTML("beforeend", accessPrompt(step));
+    }
     if (m.status === "done" || m.status === "failed") {
       pendingDirect.delete(m.id);
       bubble.classList.remove("streaming");
@@ -421,7 +456,8 @@ export function initComms({ token, onLog, onSignal }) {
       const res = await fetch("/api/missions/?limit=5", { headers: headers() });
       const data = await res.json();
       for (const m of (data.missions || []).reverse()) {
-        if (m.kind !== "direct" && ["awaiting_approval", "running", "reporting"].includes(m.status)) renderMission(m);
+        const waitingForYou = (m.steps || []).some((st) => st.status === "blocked");
+        if ((m.kind !== "direct" && ["awaiting_approval", "running", "reporting"].includes(m.status)) || waitingForYou) renderMission(m);
       }
     } catch (_) { /* no missions yet */ }
   })();
@@ -436,7 +472,11 @@ export function initComms({ token, onLog, onSignal }) {
     onEvent(event, payload) {
       if (event === "agent.registered") { loadCrew(); return; }
       if (event !== "mission.updated" || !payload?.id) return;
-      if (payload.kind === "direct") { updateDirect(payload); return; }
+      if (payload.kind === "direct") {
+        updateDirect(payload);
+        if (missionCards.has(payload.id)) renderMission(payload); // a direct card shown after a reload
+        return;
+      }
       const known = missionCards.has(payload.id);
       if (known || ["awaiting_approval", "running", "reporting"].includes(payload.status)) renderMission(payload);
       if (payload.status === "done" && known) onLog?.(`<b>Alfred</b> reported on mission ${payload.id}`);

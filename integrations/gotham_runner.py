@@ -60,7 +60,10 @@ def build_command(step: dict) -> list[str]:
         raise ValueError(f"This runner cannot run {step.get('provider') or 'unknown'} agents yet.")
     template = DIRECT_PROMPT if step.get("mode") == "direct" else PROMPT
     prompt = template.format(instruction=step["instruction"])
-    return ["copilot", "--agent", step["cli_id"], "-p", prompt, "-s", "--no-ask-user"]
+    cmd = ["copilot", "--agent", step["cli_id"], "-p", prompt, "-s", "--no-ask-user"]
+    for folder in step.get("granted_folders") or []:  # folders you approved for this step
+        cmd += ["--add-dir", folder]
+    return cmd
 
 
 def agent_base_name(step: dict) -> str:
