@@ -56,6 +56,22 @@ def find_free_port(host: str = HOST) -> int:
         return sock.getsockname()[1]
 
 
+TOOL_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+
+
+def add_tool_folders_to_path(env: dict | None = None) -> None:
+    """Add the usual tool folders to PATH. An app opened from Finder gets a minimal PATH,
+    so the Copilot CLI (in ~/.local/bin, say) would not be found and mission steps would
+    never run. Only folders that exist are added, and the PATH order is otherwise kept."""
+    env = os.environ if env is None else env
+    parts = [p for p in env.get("PATH", "").split(os.pathsep) if p]
+    for raw in TOOL_DIRS:
+        folder = str(Path(raw).expanduser())
+        if folder not in parts and Path(folder).is_dir():
+            parts.append(folder)
+    env["PATH"] = os.pathsep.join(parts)
+
+
 def configure_environment(
     data_dir: Path | None = None, workspace: Path | None = None, keep_token: bool = False
 ) -> str:
@@ -205,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     _stop_on_sigterm()
     token = configure_environment(args.data_dir, args.workspace, keep_token=args.keep_env_token)
+    add_tool_folders_to_path()  # so the Copilot CLI is found when started from Finder
 
     import django
 

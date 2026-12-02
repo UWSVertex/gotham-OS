@@ -34,6 +34,27 @@ class LauncherTests(SimpleTestCase):
             self.assertEqual(os.environ["AGENTOS_API_TOKEN"], second)
             self.assertEqual(os.environ["AGENTOS_DEBUG"], os.environ.get("AGENTOS_DEBUG", "0"))
 
+    def test_tool_folders_are_added_to_path_when_they_exist(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / ".local" / "bin").mkdir(parents=True)
+            env = {"PATH": "/usr/bin:/bin", "HOME": home}
+            with mock.patch.dict(os.environ, {"HOME": home}):
+                launcher.add_tool_folders_to_path(env)
+            parts = env["PATH"].split(os.pathsep)
+            self.assertEqual(parts[:2], ["/usr/bin", "/bin"])
+            self.assertIn(str(Path(home) / ".local" / "bin"), parts)
+            for folder in parts[2:]:
+                self.assertTrue(Path(folder).is_dir())  # only folders that exist are added
+
+    def test_tool_folders_are_not_added_twice(self):
+        env = {"PATH": "/usr/bin:/opt/homebrew/bin"}
+        with mock.patch("desktop.launcher.Path.is_dir", return_value=True):
+            launcher.add_tool_folders_to_path(env)
+        self.assertEqual(env["PATH"].split(os.pathsep).count("/opt/homebrew/bin"), 1)
+
     def test_configure_environment_leaves_secret_key_unset(self):
         env = {k: v for k, v in os.environ.items() if k != "AGENTOS_SECRET_KEY"}
         with mock.patch.dict(os.environ, env, clear=True):
