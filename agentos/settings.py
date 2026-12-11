@@ -110,6 +110,12 @@ HOME_ROOT = Path(os.environ.get("AGENTOS_HOME_ROOT") or Path.home())
 # separated). Left unset, Gotham offers every other Windows drive; empty offers none.
 BROWSE_ROOTS = os.environ.get("AGENTOS_BROWSE_ROOTS")
 
+# How the watcher notices vault changes (city/watcher.py): "auto" checks the folder on a
+# timer only on mounts that send no change events (a Windows drive in Docker Desktop);
+# "1" always does, "0" never does. AGENTOS_WATCH_POLL_SECONDS sets the timer.
+WATCH_POLLING = os.environ.get("AGENTOS_WATCH_POLLING", "auto")
+WATCH_POLL_SECONDS = os.environ.get("AGENTOS_WATCH_POLL_SECONDS", "2")
+
 # Optional bearer token for the /api/ endpoints. Leave empty for local-only use.
 AGENTOS_API_TOKEN = os.environ.get("AGENTOS_API_TOKEN", "")
 

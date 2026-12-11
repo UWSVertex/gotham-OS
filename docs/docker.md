@@ -19,6 +19,8 @@ That's all. No `.env` file is needed. The first build takes a few minutes. After
 
 To let you choose the vault, Docker gives Gotham your home folder (it appears inside the container as `/host-home`), plus the drive in `GOTHAM_DRIVE` if you set one. Gotham can read and write files there. It only lists folders in the Vault panel and only changes files in the vault you choose, but if you'd rather not share your whole home folder, remove the `/host-home` line from `compose.yaml` and set `GOTHAM_VAULT` in `.env` instead (see below).
 
+On Windows, Docker Desktop does not pass file-change events from your drives into the container, so Gotham checks the vault for changes every 2 seconds instead. It does this by itself; set `AGENTOS_WATCH_POLL_SECONDS` under `environment:` in `compose.yaml` to change the interval.
+
 On Linux, files are written as user id 1000. If your own user id is different (check with `id -u`), add `user: "<your id>:<your group id>"` under `gotham:` in `compose.yaml`, or saving notes into the vault will fail.
 
 ### Optional settings (`.env`)
