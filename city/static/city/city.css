@@ -537,6 +537,11 @@ input::placeholder { color: var(--faint); }
 .vault-current { font: 12px/1.5 var(--mono); color: var(--muted); }
 .vault-current b { color: var(--cyan-hi); font-weight: 400; }
 .vault-warn { color: #ff8a5c; margin-top: 4px; }
+.vault-roots { display: flex; flex-wrap: wrap; gap: 6px; }
+.vault-roots[hidden] { display: none; }
+.vault-roots button { background: none; border: 1px solid var(--line); color: var(--muted); cursor: pointer; font: 700 10.5px/1 var(--hud); letter-spacing: 0.14em; text-transform: uppercase; padding: 5px 9px; }
+.vault-roots button:hover { color: var(--cyan-hi); border-color: var(--cyan); }
+.vault-roots button.is-active { color: #001018; background: var(--cyan); border-color: var(--cyan); }
 .vault-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font: 12px var(--mono); color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .vault-crumbs button { background: none; border: 0; color: var(--cyan-hi); cursor: pointer; font: inherit; padding: 2px 3px; }
 .vault-crumbs button:hover { text-decoration: underline; }

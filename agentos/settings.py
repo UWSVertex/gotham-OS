@@ -106,6 +106,9 @@ WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
 # The folder the vault can be picked from in the HUD (city/vault.py). Docker mounts the
 # user's home folder at /host-home and sets AGENTOS_HOME_ROOT to it.
 HOME_ROOT = Path(os.environ.get("AGENTOS_HOME_ROOT") or Path.home())
+# Other drives the Vault panel can browse: "D:=/host-drive,E:=/mnt/e" (label=path, comma
+# separated). Left unset, Gotham offers every other Windows drive; empty offers none.
+BROWSE_ROOTS = os.environ.get("AGENTOS_BROWSE_ROOTS")
 
 # Optional bearer token for the /api/ endpoints. Leave empty for local-only use.
 AGENTOS_API_TOKEN = os.environ.get("AGENTOS_API_TOKEN", "")

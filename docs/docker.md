@@ -17,7 +17,7 @@ That's all. No `.env` file is needed. The first build takes a few minutes. After
 
 ### What Gotham can see
 
-To let you choose the vault, Docker gives Gotham your home folder (it appears inside the container as `/host-home`). Gotham can read and write files there. It only lists folders in the Vault panel and only changes files in the vault you choose, but if you'd rather not share your whole home folder, remove the `/host-home` line from `compose.yaml` and set `GOTHAM_VAULT` in `.env` instead (see below).
+To let you choose the vault, Docker gives Gotham your home folder (it appears inside the container as `/host-home`), plus the drive in `GOTHAM_DRIVE` if you set one. Gotham can read and write files there. It only lists folders in the Vault panel and only changes files in the vault you choose, but if you'd rather not share your whole home folder, remove the `/host-home` line from `compose.yaml` and set `GOTHAM_VAULT` in `.env` instead (see below).
 
 On Linux, files are written as user id 1000. If your own user id is different (check with `id -u`), add `user: "<your id>:<your group id>"` under `gotham:` in `compose.yaml`, or saving notes into the vault will fail.
 
@@ -26,6 +26,7 @@ On Linux, files are written as user id 1000. If your own user id is different (c
 Copy `.env.example` to `.env` (PowerShell: `copy .env.example .env`) only if you want to change one of these:
 
 - `GOTHAM_VAULT`: a fixed default vault folder, used until you choose another one in Gotham.
+- `GOTHAM_DRIVE`: another drive or folder the Vault panel can browse, for a vault outside your home folder (for example `GOTHAM_DRIVE=D:/` on Windows). It appears as a button next to **Home**. Gotham can read and write it like the home folder.
 - `GOTHAM_SECRET_KEY`: leave empty and Gotham makes one on first start and keeps it.
 - `GOTHAM_TOKEN` and `GOTHAM_ALLOWED_HOSTS`: for opening Gotham from another device (see Safety notes).
 - `OLLAMA_URL`, `VOICESTUDIO_URL`, `VOICESTUDIO_API_KEY`: see below.

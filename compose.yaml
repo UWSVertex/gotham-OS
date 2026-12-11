@@ -21,6 +21,8 @@ services:
       AGENTOS_SECRET_KEY: ${GOTHAM_SECRET_KEY:-}   # empty: Gotham makes one and keeps it in /data
       AGENTOS_ALLOWED_HOSTS: ${GOTHAM_ALLOWED_HOSTS:-}
       AGENTOS_HOME_ROOT: /host-home           # where the Vault panel lets you browse
+      # Another drive for the Vault panel when GOTHAM_DRIVE is set in .env (e.g. GOTHAM_DRIVE=D:/)
+      AGENTOS_BROWSE_ROOTS: ${GOTHAM_DRIVE:+${GOTHAM_DRIVE}=/host-drive}
       # Ollama: on the host by default; with --profile ollama set OLLAMA_URL=http://ollama:11434 in .env
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       # VoiceStudio: the container below by default; for the desktop app on the host use
@@ -34,6 +36,9 @@ services:
       - ${HOME:-${USERPROFILE}}:/host-home
       # The default vault, used until you choose one in Gotham (or set GOTHAM_VAULT in .env)
       - ${GOTHAM_VAULT:-./vault}:/vault
+      # GOTHAM_DRIVE, if set: another drive you can browse in the Vault panel. Unset, this
+      # mounts the default vault folder again, and the panel does not show it.
+      - ${GOTHAM_DRIVE:-./vault}:/host-drive
       - gotham-data:/data                     # Gotham's database and logs: never sync this folder
     restart: unless-stopped
 
