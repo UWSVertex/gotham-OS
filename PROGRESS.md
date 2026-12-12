@@ -288,6 +288,36 @@ Decision (user): home folder mounted into the container; the vault is chosen wit
 - [x] `compose.yaml` mounts home; `docs/docker.md` leads with the one-liner
 - [x] Verified with a separate Compose project (port 8011, HOME pointed at a temp folder): health OK, secret key made, folder picked, map rebuilt, choice kept after restart, watcher follows the new vault, `~/../` refused. Test stack removed. Not checked on Windows or Mac
 
+## Step 24 — Bat family Copilot profiles (vault)
+Each bat family crew member has a Copilot custom agent in the vault (`Gotham/Agents/Copilot/<name>/<name>.agent.md`), linked into `~/.copilot/agents/`.
+- [x] Nightwing (scout, read and search only): profile created; it was missing from the vault
+- [x] Robin (Tim Drake, analyst; writes only to `Gotham/Analysis/`) and Batwoman (Kate Kane, security; read-only audits): created
+- [x] Oracle, Red Hood, Batgirl and The Joker: kept, with the crew list updated for Robin and Batwoman
+- [x] Descriptions quoted so the YAML frontmatter parses (Copilot refused Robin and Nightwing until fixed)
+- [x] Linked into `~/.copilot/agents/` on this Mac with `link_copilot_agents.py --vault <SecondBrain vault>`
+- [x] Live check: `copilot --agent robin` answered in character
+- [ ] Alfred was not added as a Copilot profile: he is already the local orchestrator ("Alfred · Local")
+- [ ] Copilot CLI ignores the `role` and `color` fields and prints a warning (harmless); Gotham's own parser reads them
+
+## Step 25 — Runner for direct messages and missions (on hold: macOS permissions)
+Problem: messages to crew agents stayed `queued` because Gotham runs in Docker (port 8000) and the Copilot CLI is on the host. No host runner was running.
+- [x] Host runner started by hand against `http://127.0.0.1:8000` with the container's API token. It ran mission 1 and the direct messages to Joker and Nightwing; all six steps are `done`
+- [x] Mission 1 (Joker, document `madrugadao`) was blocked: that folder is outside the vault and access was denied. Joker changed nothing and kept his rules
+- [x] Autostart scripts written: `integrations/gotham-runner-service.sh` (waits for Docker and the container, reads the token from the container, starts the runner) and `integrations/install-runner-service.sh` (LaunchAgent `com.gotham.runner`, `--uninstall` to remove)
+- [ ] Blocked: launchd cannot run the wrapper inside `~/Documents` ("Operation not permitted", exit 126). Full Disk Access for `/bin/bash` did not fix it. The service is stopped; `~/Library/LaunchAgents/com.gotham.runner.plist` is still installed. Runner not running, so new messages queue
+- [ ] Options to decide: (1) toggle Full Disk Access and log out/in, (2) move runner and vault out of `~/Documents`, (3) remove the service and run by hand
+- [ ] Permanent fix (Plan F): Copilot CLI inside the Docker image, so no host runner is needed
+
+## Plan F — Crew without a host runner, and multi-user setup (not started)
+Decided in discussion (2026-12-01); nothing built yet.
+- **Copilot CLI in the image.** Gotham runs approved steps and direct messages itself. Sign-in with `copilot login` inside the container, kept in a volume. Works on Mac, Linux and Windows through the one-line Docker install. Also gives the restart policy (`restart: unless-stopped`) that replaces the launchd autostart.
+- **Alternative for one Mac:** run Gotham natively (no Docker) so the built-in runner thread works; avoids the Documents permission problem but is harder for others.
+- **Crew panel:** list every profile in the vault with its status (active, dismissed, not linked). Dismiss removes it from the roster, Comms, Alfred and `~/.copilot/agents`, but keeps the file. Re-add restores it. First-run screen lets a new user keep or dismiss each bat family profile, and a form creates a new profile from a template.
+- **Folder access without a terminal:** the container sees only what Docker mounts, and mounts cannot be added to a running container. Plan: install asks once for the notes/projects root (mounted read-only; vault read-write). A Folders panel in Gotham lists what agents can see, with read or read-write per folder, inside that root. Folders outside the root need a restart with a new install-time choice. Recreating the container from the UI would need the Docker socket, which I would not mount.
+- **Container gotchas:** `link_copilot_agents.py` makes absolute host symlinks that do not resolve inside the container, so the container needs its own copies. Copilot's hooks in `~/.copilot` need their own volume and must point to the container's port (8000, not 8100).
+- **Cross-OS difficulty:** Linux easiest; Windows needs WSL2 and SmartScreen signing for any native build; Mac is hardest for a native app (signing, notarization, permission prompts). Docker path is the same container everywhere, but file-change events through Docker's file sharing can be late or missed on Mac and Windows, so the watcher needs a polling fallback.
+- **Open:** whether folders outside the home folder must work for other users; which platforms get tested (only this Mac so far).
+
 ---
 
 ## Plan A — Obsidian vault integration (not started)
@@ -613,6 +643,8 @@ Source: agentos.guide/infinite-context-engine (a marketing page for a paid produ
 - [ ] **Captured content is untrusted**: anything imported (OMI exports, chat logs) goes through the tainted-content rule from the Odysseus list
 
 ## Change log
+- 2026-12-01 — Step 25 started and paused: runner brought up by hand (direct messages and mission 1 done); LaunchAgent autostart blocked by macOS permissions on `~/Documents`. Plan F recorded: Copilot in Docker, crew panel, folder access without a terminal, cross-OS notes.
+- 2026-11-30 — Step 24 done: Nightwing profile created; Robin and Batwoman added; crew lists updated; descriptions quoted so Copilot parses them; agents linked on this Mac; Robin answered a live test.
 - 2026-11-30 — Step 23 done: vault chosen in Gotham's Vault panel (home folder mounted at `/host-home`), switched live without a restart; secret key made once in `/data`; `.env` optional; docs lead with the one-line install. Review fixes: hidden folders and the whole home folder refused, file-changing POSTs must be JSON (blocks cross-site requests), no switch while a crew step runs, runner restarts even if the watcher cannot start. 148 tests pass. Browser and Docker checks passed; Windows and Mac not checked.
 - 2026-11-30 — Step 23 started: choose the vault inside Gotham (folder browser, home folder mounted) so Docker install is one line. Design approved; plan written.
 - 2026-11-27 — Step 22: Docker only. Removed packaging (PyInstaller, `.exe`/`.dmg`) and the per-OS setup scripts. Step 21 scripts superseded.
