@@ -71,6 +71,32 @@ class VaultChoiceTests(SimpleTestCase):
             with self.subTest(bad=bad), self.assertRaises(vault.VaultPathError):
                 vault.from_display(bad)
 
+    def test_no_drives_when_browse_roots_empty(self):
+        with override_settings(BROWSE_ROOTS=""):
+            self.assertEqual(vault.root_labels(), ["~"])
+
+    def test_configured_drive_round_trip(self):
+        drive = self.outside
+        (drive / "Notes" / "V").mkdir(parents=True)
+        with override_settings(BROWSE_ROOTS=f"D:/={drive}, bad, =/x, ~={self.data}, E:={self.data / 'nope'}"):
+            self.assertEqual(vault.root_labels(), ["~", "D:"])
+            self.assertEqual(vault.to_display(drive / "Notes" / "V"), "D:/Notes/V")
+            self.assertEqual(vault.to_display(drive), "D:")
+            self.assertEqual(vault.from_display("D:/Notes/V"), (drive / "Notes" / "V").resolve())
+            self.assertTrue(vault.is_root(drive))
+            self.assertTrue(vault.is_root(self.home))
+            self.assertFalse(vault.is_root(drive / "Notes"))
+            for bad in ("D:/../data", "D:/.git", "E:/x", "D:x"):
+                with self.subTest(bad=bad), self.assertRaises(vault.VaultPathError):
+                    vault.from_display(bad)
+
+    def test_list_folders_on_a_drive_hides_system_folders(self):
+        drive = self.outside
+        for name in ("Notes", "$RECYCLE.BIN", "System Volume Information", ".git"):
+            (drive / name).mkdir()
+        with override_settings(BROWSE_ROOTS=f"D:={drive}"):
+            self.assertEqual(vault.list_folders(drive), [{"name": "Notes", "path": "D:/Notes", "obsidian": False}])
+
     def test_list_folders(self):
         (self.home / "B").mkdir()
         (self.home / "a" / ".obsidian").mkdir(parents=True)

@@ -1,7 +1,7 @@
 """Show, browse and pick the vault folder (the HUD's Vault panel).
 
   GET  /api/vault/                    the current vault and the default
-  GET  /api/vault/browse/?path=~/x    subfolders of ~/x (inside the home folder only)
+  GET  /api/vault/browse/?path=~/x    subfolders of ~/x (inside the home folder, or a drive: D:/x)
   POST /api/vault/  {"path": "~/x"}   use ~/x as the vault; {"path": "default"} goes back to the default
 """
 from __future__ import annotations
@@ -37,6 +37,7 @@ def _state() -> dict:
         "default": vault.to_display(default),
         "default_empty": _is_empty(default),
         "home": "~",
+        "roots": vault.root_labels(),
     }
 
 
@@ -63,8 +64,8 @@ def vault_view(request: HttpRequest) -> JsonResponse:
             target = vault.from_display(raw)
         except vault.VaultPathError as exc:
             return _error(str(exc), 400)
-        if target == vault.from_display("~"):
-            return _error("Choose a folder inside your home folder, not the whole home folder.", 400)
+        if vault.is_root(target):
+            return _error("Choose a folder inside it, not the whole home folder or drive.", 400)
         if not target.is_dir():
             return _error("That is not a folder.", 400)
     if MissionStep.objects.filter(status=MissionStep.Status.RUNNING).exists():
@@ -88,10 +89,11 @@ def vault_browse(request: HttpRequest) -> JsonResponse:
     except PermissionError:
         return _error("Gotham is not allowed to open this folder.", 403)
     shown = vault.to_display(folder)
-    parent = None if shown == "~" else vault.to_display(folder.parent)
+    parent = None if vault.is_root(folder) else vault.to_display(folder.parent)
     return JsonResponse({
         "path": shown,
         "parent": parent,
+        "roots": vault.root_labels(),
         "obsidian": (folder / ".obsidian").is_dir(),
         "folders": folders,
     })

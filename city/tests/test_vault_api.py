@@ -102,6 +102,23 @@ class VaultApiTests(TestCase):
                 self.assertEqual(self.post(bad).status_code, 400)
         self.assertIsNone(vault.saved_vault())
 
+    def test_drive_can_be_browsed_and_picked(self):
+        drive = Path(self._tmp.name).resolve() / "drive"
+        (drive / "Brain" / ".obsidian").mkdir(parents=True)
+        (drive / "Brain" / "note.md").write_text("On D")
+        with override_settings(BROWSE_ROOTS=f"D:={drive}"):
+            self.assertEqual(self.client.get("/api/vault/").json()["roots"], ["~", "D:"])
+            top = self.client.get("/api/vault/browse/", {"path": "D:"}).json()
+            self.assertIsNone(top["parent"])
+            self.assertEqual(top["roots"], ["~", "D:"])
+            self.assertEqual(top["folders"], [{"name": "Brain", "path": "D:/Brain", "obsidian": True}])
+            self.assertEqual(self.client.get("/api/vault/browse/", {"path": "D:/Brain"}).json()["parent"], "D:")
+            self.assertEqual(self.post("D:").status_code, 400)  # a whole drive is too big
+            r = self.post("D:/Brain")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["current"], "D:/Brain")
+            self.assertEqual(vault.saved_vault(), drive / "Brain")
+
     def test_pick_needs_json_content_type(self):
         r = self.client.post("/api/vault/", json.dumps({"path": "~/Docs/V"}), content_type="text/plain")
         self.assertEqual(r.status_code, 415)
