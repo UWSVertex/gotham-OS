@@ -23,3 +23,17 @@ Turn the hook off: delete `~/.copilot/hooks/gotham.json`.
 Gotham runs approved crew steps itself when the Copilot CLI is installed on the machine (the desktop app and `watch_workspace`). You do not need to start anything else. Set `GOTHAM_INLINE_RUNNER=0` to turn it off.
 
 `gotham-runner` still works for a runner on another machine, or alongside Gotham. Steps are claimed one at a time, so each runs once.
+
+### Windows, with Gotham in Docker
+
+The Docker image has no Copilot CLI, so Copilot agents need a runner on Windows itself:
+
+1. Install GitHub Copilot CLI and sign in once: `copilot login`.
+2. Link the agents: `py -3 integrations\link_copilot_agents.py --vault D:\path\to\vault --agents-dir $HOME\.copilot\agents` (needs Developer Mode for links).
+3. Start the runner hidden at every sign-in (use your Gotham port and vault):
+
+   ```powershell
+   .\integrations\install_windows_runner.ps1 -Url http://127.0.0.1:2386 -Vault D:\path\to\vault -Start
+   ```
+
+   Its output goes to `~\.gotham\runner.log`. Remove it with `.\integrations\install_windows_runner.ps1 -Uninstall`.

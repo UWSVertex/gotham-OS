@@ -7,11 +7,14 @@ agent's report back to Gotham. Alfred then writes the final report for you.
 
     gotham-runner                     # keep running, checking for work every few seconds
     gotham-runner --once              # run at most one step, then exit
+    gotham-runner --url http://127.0.0.1:2386 --vault D:/Vault --log ~/.gotham/runner.log
 
-Settings (environment):
+Settings (environment; --url and --vault win over them):
     GOTHAM_URL    Gotham's address (default http://127.0.0.1:8100)
     GOTHAM_TOKEN  API token, if Gotham uses one
     GOTHAM_VAULT  the vault folder the agents work in
+--log appends everything the runner prints to a file, for a runner started without a window
+(see integrations/install_windows_runner.ps1).
 Uses only the Python standard library.
 """
 from __future__ import annotations
@@ -93,8 +96,11 @@ def run_step(step: dict, vault: str, env: dict) -> tuple[bool, str, str]:
     except ValueError as exc:
         return False, "", str(exc)
     child_env = {**env, "GOTHAM_AGENT": agent_base_name(step), "GOTHAM_PROVIDER": step.get("provider") or "Copilot"}
+    # On Windows, a runner started without a window would flash a console for every step.
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        done = subprocess.run(cmd, cwd=vault, env=child_env, capture_output=True, text=True, timeout=STEP_TIMEOUT)
+        done = subprocess.run(cmd, cwd=vault, env=child_env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=STEP_TIMEOUT, creationflags=flags)
     except FileNotFoundError:
         return False, "", "The copilot command was not found on this machine."
     except subprocess.TimeoutExpired:
@@ -105,33 +111,59 @@ def run_step(step: dict, vault: str, env: dict) -> tuple[bool, str, str]:
     return True, output, ""
 
 
+def say(text: str) -> None:
+    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}", flush=True)
+
+
+def _log_to(path: str) -> None:
+    """Send stdout and stderr to `path` (appended). A runner without a window has nowhere else to print."""
+    target = os.path.expanduser(path)
+    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+    stream = open(target, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = stream
+
+
+def _restart(args: list[str]) -> None:
+    command = [sys.executable, os.path.abspath(__file__), *args]
+    if os.name == "nt":
+        # os.execv does not quote arguments on Windows, so paths with spaces would break.
+        subprocess.Popen(command, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True)
+        sys.exit(0)
+    os.execv(sys.executable, command)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run approved Gotham mission steps on this machine.")
     parser.add_argument("--once", action="store_true", help="run at most one step, then exit")
+    parser.add_argument("--url", help="Gotham's address (default: GOTHAM_URL, else %s)" % DEFAULT_URL)
+    parser.add_argument("--vault", help="the vault folder the agents work in (default: GOTHAM_VAULT)")
+    parser.add_argument("--log", help="append everything the runner prints to this file")
     args = parser.parse_args(argv)
+    if args.log:
+        _log_to(args.log)
 
     env = dict(os.environ)
-    base = env.get("GOTHAM_URL", DEFAULT_URL).rstrip("/")
+    base = (args.url or env.get("GOTHAM_URL") or DEFAULT_URL).rstrip("/")
     token = env.get("GOTHAM_TOKEN", "")
-    vault = env.get("GOTHAM_VAULT", DEFAULT_VAULT)
+    vault = args.vault or env.get("GOTHAM_VAULT") or DEFAULT_VAULT
     runner = socket.gethostname()
-    print(f"Gotham runner on {runner}: waiting for approved mission steps from {base} …", flush=True)
+    say(f"Gotham runner on {runner}: waiting for approved mission steps from {base} (vault {vault}) …")
     started_mtime = _code_mtime()
 
     while True:
         if not args.once and _code_mtime() != started_mtime:
             # Gotham was updated: restart with the new code so prompts are never stale.
-            print("Runner code changed: restarting …", flush=True)
-            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), *(argv if argv is not None else sys.argv[1:])])
+            say("Runner code changed: restarting …")
+            _restart(argv if argv is not None else sys.argv[1:])
         try:
             status, data = _request(f"{base}/api/missions/steps/claim/", {"providers": ["Copilot"], "runner": runner}, token)
         except (urllib.error.URLError, OSError):
             status, data = 0, {}
         if status == 200 and data.get("step"):
             step = data["step"]
-            print(f"→ step {step['id']}: {step['agent_name']} — {step['instruction'][:90]}", flush=True)
+            say(f"→ step {step['id']}: {step['agent_name']} — {step['instruction'][:90]}")
             ok, output, error = run_step(step, vault, env)
-            print(f"  {'done' if ok else 'failed'}{': ' + error[:200] if error else ''}", flush=True)
+            say(f"  {'done' if ok else 'failed'}{': ' + error[:200] if error else ''}")
             _request(f"{base}/api/missions/steps/{step['id']}/result/", {"ok": ok, "output": output, "error": error}, token)
             if args.once:
                 return 0
