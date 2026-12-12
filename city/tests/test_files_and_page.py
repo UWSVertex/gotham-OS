@@ -12,7 +12,7 @@ class FileApiTests(TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name).resolve()
-        self.override = override_settings(WORKSPACE_ROOT=self.root)
+        self.override = override_settings(WORKSPACE_ROOT=self.root, DATA_DIR=self.root.parent / f"{self.root.name}-data", HOME_ROOT=self.root)
         self.override.enable()
         (self.root / "system").mkdir()
         (self.root / "system" / "alfred.md").write_text("---\ntitle: Alfred\n---\nSee [[notes/plan]] #core")
